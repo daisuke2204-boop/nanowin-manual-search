@@ -40,9 +40,10 @@ export class StaticSearchEngine {
    * @param {object} opts.enrich      data/enrich.json
    * @param {Array} opts.thesaurus    data/thesaurus.json
    * @param {object} opts.bm25Index   data/bm25_index.json
+   * @param {string} [opts.embedProxyUrl] Cloudflare Workers 等の中継プロキシURL (/embed)
    * @param {(which: "body"|"full") => Promise<Float32Array>} [opts.loadEmbedding]
    */
-  constructor({ sections, enrich, thesaurus, bm25Index, loadEmbedding }) {
+  constructor({ sections, enrich, thesaurus, bm25Index, embedProxyUrl = "", loadEmbedding }) {
     this.sections = sections;
     this.enrich = enrich || {};
     this.thesaurus = thesaurus || [];
@@ -50,6 +51,7 @@ export class StaticSearchEngine {
     this.embMeta = bm25Index.emb_meta;
     this.bm25Body = bm25Index.bm25_body;
     this.bm25Full = bm25Index.bm25_full;
+    this.embedProxyUrl = (embedProxyUrl || "").trim();
     this._qTokens = new Map(
       Object.entries(bm25Index.q_tokens || {}).map(([sid, qlist]) => [sid, qlist.map(arr => new Set(arr))])
     );
@@ -207,37 +209,59 @@ export class StaticSearchEngine {
 
   async embedQuery(query, apiKey) {
     const key = (apiKey || "").trim();
-    if (!key) {
+    const useProxy = !key && Boolean(this.embedProxyUrl);
+    if (!key && !useProxy) {
       throw new MissingKeyError("Gemini APIキーが未設定のため、ベクトル検索は使えません");
     }
-    const cacheKey = `${key.slice(-8)}:${query}`;
+    const cacheKey = `${useProxy ? "proxy" : key.slice(-8)}:${query}`;
     if (this._embCache.has(cacheKey)) return this._embCache.get(cacheKey);
 
-    const model = this.embMeta.model || "gemini-embedding-001";
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:embedContent`;
-    let resp;
-    try {
-      resp = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-        body: JSON.stringify({
-          model: `models/${model}`,
-          content: { parts: [{ text: query }] },
-          taskType: "RETRIEVAL_QUERY",
-        }),
-      });
-    } catch (e) {
-      throw new Error(`Gemini APIに接続できません（インターネット接続を確認）: ${e.message || e}`);
-    }
-    if (!resp.ok) {
-      const msg = await resp.text().catch(() => "");
-      if (resp.status === 401 || resp.status === 403 || msg.includes("API_KEY_INVALID") || msg.includes("API key not valid")) {
-        throw new MissingKeyError("Gemini APIキーが正しくありません");
+    let vals;
+    if (useProxy) {
+      let resp;
+      try {
+        resp = await fetch(this.embedProxyUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: query }),
+        });
+      } catch (e) {
+        throw new Error(`埋め込み中継サーバに接続できません: ${e.message || e}`);
       }
-      throw new Error(`Gemini APIの呼び出しに失敗しました(${resp.status}): ${msg.slice(0, 120)}`);
+      if (!resp.ok) {
+        const msg = await resp.text().catch(() => "");
+        throw new Error(`埋め込み中継サーバでエラーが発生しました(${resp.status}): ${msg.slice(0, 120)}`);
+      }
+      const data = await resp.json();
+      vals = data.values || (data.embedding && data.embedding.values);
+    } else {
+      const model = this.embMeta.model || "gemini-embedding-001";
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:embedContent`;
+      let resp;
+      try {
+        resp = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+          body: JSON.stringify({
+            model: `models/${model}`,
+            content: { parts: [{ text: query }] },
+            taskType: "RETRIEVAL_QUERY",
+          }),
+        });
+      } catch (e) {
+        throw new Error(`Gemini APIに接続できません（インターネット接続を確認）: ${e.message || e}`);
+      }
+      if (!resp.ok) {
+        const msg = await resp.text().catch(() => "");
+        if (resp.status === 401 || resp.status === 403 || msg.includes("API_KEY_INVALID") || msg.includes("API key not valid")) {
+          throw new MissingKeyError("Gemini APIキーが正しくありません");
+        }
+        throw new Error(`Gemini APIの呼び出しに失敗しました(${resp.status}): ${msg.slice(0, 120)}`);
+      }
+      const data = await resp.json();
+      vals = data.embedding && data.embedding.values;
     }
-    const data = await resp.json();
-    const vals = data.embedding && data.embedding.values;
+
     if (!vals || !vals.length) throw new Error("Gemini APIの応答形式が不正です");
     const v = Float32Array.from(vals);
     let normSq = 0;

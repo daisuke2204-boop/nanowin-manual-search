@@ -252,6 +252,7 @@ dialog.dlg::backdrop { background: rgba(0,0,0,.4); }
 <script type="module">
 import { StaticSearchEngine, MissingKeyError } from "./assets/search_engine.js";
 import { CompatEngine } from "./assets/compat_engine.js";
+import { EMBED_PROXY_URL } from "./assets/config.js";
 
 const EXAMPLES = ["ペアリングできない", "書込みできませんと出る", "DTC消したい", "車検証のQRコードで車両登録",
   "エーミングの証明書", "パソコンを買い替えた", "保証期間", "特定DTC照会アプリとつながらない", "プリンタで印刷したい"];
@@ -279,8 +280,16 @@ function saveKey(v, remember) {
 function needsKey(mode) {
   return mode === "vec_body" || mode === "vec" || mode === "hybrid";
 }
+function hasServerProxy() {
+  return Boolean((EMBED_PROXY_URL || "").trim());
+}
 
 function updateKeyUi(invalid = false) {
+  if (hasServerProxy()) {
+    $("keyBtn").hidden = true;
+    $("keyBanner").hidden = true;
+    return;
+  }
   const has = !!getKey();
   const b = $("keyBtn");
   b.hidden = false;
@@ -381,6 +390,7 @@ async function init() {
       enrich,
       thesaurus,
       bm25Index,
+      embedProxyUrl: EMBED_PROXY_URL,
       loadEmbedding: async (which) => {
         const r = await fetch(`./data/emb_${which}.bin`);
         if (!r.ok) throw new Error(`埋め込みデータ (emb_${which}.bin) の読み込みに失敗しました (${r.status})`);
@@ -394,7 +404,7 @@ async function init() {
     state.defaultMode = info.default_mode;
     state.modes = info.modes;
     state.compareModes = info.compare_modes;
-    state.mode = getKey() ? info.default_mode : "bm25";
+    state.mode = (hasServerProxy() || getKey()) ? info.default_mode : "bm25";
 
     const sel = $("mode");
     for (const [k, v] of Object.entries(info.modes)) {
@@ -461,7 +471,7 @@ async function run() {
   const q = $("q").value.trim();
   if (!q) return;
   const apiKey = getKey();
-  if (state.view === "single" && needsKey(state.mode) && !apiKey) {
+  if (state.view === "single" && needsKey(state.mode) && !hasServerProxy() && !apiKey) {
     openKeyDialog("この検索方式には Gemini APIキーが必要です（キーなしなら BM25 で検索できます）。");
     return;
   }
@@ -564,7 +574,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") closeDetail(
 $("form").addEventListener("submit", e => { e.preventDefault(); run(); });
 $("mode").addEventListener("change", e => {
   state.mode = e.target.value;
-  if (needsKey(state.mode) && !getKey()) {
+  if (needsKey(state.mode) && !hasServerProxy() && !getKey()) {
     openKeyDialog("この検索方式には Gemini APIキーが必要です（キーなしなら BM25 で検索できます）。");
     return;
   }

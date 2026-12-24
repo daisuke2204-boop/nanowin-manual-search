@@ -37,3 +37,11 @@
 !/pdf/compat/
 /pdf/compat/*
 !/pdf/compat/*.pdf
+
+# Allowlisted Cloudflare Worker proxy source (no secrets)
+!/worker/
+/worker/*
+!/worker/wrangler.toml
+!/worker/src/
+/worker/src/*
+!/worker/src/index.js
