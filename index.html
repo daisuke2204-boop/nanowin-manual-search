@@ -1,0 +1,703 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TP様用情報検索</title>
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --ink: #1d2330; --sub: #5b6475; --line: #dde1e8;
+  --accent: #0b6bcb; --accent-soft: #e6f0fb; --mark: #fff1a8;
+  --obd: #7a4ed1; --obd-soft: #efe9fb; --app: #0f8a6a; --app-soft: #e3f5ef;
+  --warn: #b3261e;
+  --shadow: 0 1px 2px rgba(20,30,50,.06), 0 2px 8px rgba(20,30,50,.05);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #14171d; --panel: #1c2028; --ink: #e6e9ef; --sub: #9aa3b2; --line: #2e3440;
+    --accent: #5aa6f0; --accent-soft: #1d2d42; --mark: #5a4d12;
+    --obd: #b69af0; --obd-soft: #2a2340; --app: #4fc9a6; --app-soft: #16302a;
+    --warn: #f28b82; --shadow: none;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body[data-tab="manual"] .compat-only, body[data-tab="compat"] .manual-only { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font-family: "Meiryo UI", "Yu Gothic UI", system-ui, sans-serif; font-size: 15px; line-height: 1.6; }
+header { background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+.wrap { max-width: 1280px; margin: 0 auto; padding: 0 16px; }
+.brand { display: flex; align-items: baseline; gap: 12px; padding-top: 12px; }
+.brand h1 { font-size: 18px; margin: 0; }
+.brand .tag { font-size: 12px; color: var(--sub); border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; }
+.brand .stats { margin-left: auto; font-size: 12px; color: var(--sub); }
+form.search { display: flex; gap: 8px; padding: 10px 0; }
+form.search input { flex: 1; min-width: 0; font: inherit; font-size: 17px; padding: 10px 14px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+form.search input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+form.search button { font: inherit; padding: 0 20px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; cursor: pointer; }
+.controls { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; padding-bottom: 10px; font-size: 13px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { font: inherit; border: 0; background: transparent; color: var(--sub); padding: 4px 10px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button.on { background: var(--accent-soft); color: var(--accent); font-weight: bold; }
+.controls label { color: var(--sub); }
+select { font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); }
+.examples { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 0 4px; font-size: 13px; }
+.examples span { color: var(--sub); margin-right: 2px; }
+.chip { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 999px; padding: 2px 10px; cursor: pointer; font: inherit; }
+.chip:hover { border-color: var(--accent); color: var(--accent); }
+.meta { font-size: 13px; color: var(--sub); padding: 8px 0; min-height: 20px; }
+.meta b { color: var(--ink); }
+.meta .exp { display: inline-block; margin-left: 8px; }
+.meta .exp i { font-style: normal; background: var(--accent-soft); color: var(--accent); border-radius: 4px; padding: 0 5px; margin: 0 2px; }
+main { padding-bottom: 40px; }
+
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow);
+  padding: 14px 16px; margin-bottom: 10px; display: flex; gap: 16px; cursor: pointer; }
+.card:hover { border-color: var(--accent); }
+.card .body { flex: 1; min-width: 0; }
+.card .thumb { width: 150px; flex: none; }
+.card .thumb img { width: 100%; border: 1px solid var(--line); border-radius: 4px; background: #fff; display: block; }
+.card .thumb small { display: block; text-align: center; color: var(--sub); font-size: 11px; }
+.badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; color: var(--sub); }
+.badge { border-radius: 4px; padding: 0 6px; font-weight: bold; font-size: 11px; }
+.badge.OBD検査用 { background: var(--obd-soft); color: var(--obd); }
+.badge.整備用 { background: var(--app-soft); color: var(--app); }
+.rank { font-weight: bold; color: var(--accent); }
+.card h3 { margin: 4px 0 2px; font-size: 16px; }
+.card h3 .no { color: var(--sub); font-weight: normal; margin-right: 6px; }
+.crumb { font-size: 12px; color: var(--sub); }
+.snip { margin: 6px 0 0; font-size: 13.5px; color: var(--ink); }
+.snip div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.why { margin-top: 6px; font-size: 12px; color: var(--sub); }
+.why q { color: var(--ink); }
+mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1px; }
+.empty { padding: 40px 0; text-align: center; color: var(--sub); }
+.error { color: var(--warn); font-size: 13px; padding: 6px 0; }
+
+.compare { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.col h2 { font-size: 14px; margin: 0 0 8px; display: flex; justify-content: space-between; align-items: baseline; }
+.col h2 small { color: var(--sub); font-weight: normal; font-size: 11px; }
+.col .card { padding: 10px 12px; gap: 10px; }
+.col .card .thumb { display: none; }
+.col .card h3 { font-size: 14px; }
+.col .snip div { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.card.same { border-color: var(--accent); background: var(--accent-soft); }
+
+.drawer-bg { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none; z-index: 10; }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(760px, 100%); background: var(--panel);
+  border-left: 1px solid var(--line); z-index: 11; transform: translateX(100%); transition: transform .2s; overflow-y: auto; }
+.drawer.open { transform: none; }
+.drawer-bg.open { display: block; }
+.drawer .head { position: sticky; top: 0; background: var(--panel); border-bottom: 1px solid var(--line); padding: 12px 16px; display: flex; gap: 10px; align-items: flex-start; }
+.drawer .head h2 { font-size: 17px; margin: 2px 0; }
+.drawer .head .x { margin-left: auto; font: inherit; font-size: 20px; border: 0; background: none; color: var(--sub); cursor: pointer; }
+.drawer .content { padding: 14px 16px 40px; }
+.drawer .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.btn { display: inline-block; font-size: 13px; text-decoration: none; border: 1px solid var(--accent); color: var(--accent); border-radius: 6px; padding: 3px 10px; }
+.fulltext { white-space: pre-wrap; font-size: 14px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+details { margin: 12px 0; font-size: 13px; }
+details summary { cursor: pointer; color: var(--sub); }
+details ul { margin: 6px 0; padding-left: 20px; }
+.pages img { width: 100%; border: 1px solid var(--line); border-radius: 6px; margin-top: 10px; background: #fff; }
+.note { font-size: 12px; color: var(--sub); }
+
+.scope { font-size: 13px; color: var(--sub); padding: 10px 0 0; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.scope b { color: var(--ink); }
+.scope .stats { margin-left: auto; font-size: 12px; }
+.tabs { display: flex; gap: 4px; margin-top: 8px; border-bottom: 1px solid var(--line); }
+.tabs button { font: inherit; font-size: 14px; border: 1px solid transparent; border-bottom: 0; background: none; color: var(--sub);
+  padding: 6px 14px; border-radius: 8px 8px 0 0; cursor: pointer; margin-bottom: -1px; }
+.tabs button.on { background: var(--bg); border-color: var(--line); color: var(--ink); font-weight: bold; }
+.tabs .new { font-size: 10px; background: var(--accent); color: #fff; border-radius: 4px; padding: 0 4px; vertical-align: 2px; }
+.interp { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; margin: 10px 0 6px; align-items: center; }
+.interp span.k { color: var(--sub); }
+.interp i { font-style: normal; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 1px 9px; }
+.interp i.none { color: var(--sub); border-style: dashed; }
+.sum { list-style: none; padding: 0; margin: 8px 0 14px; }
+.sum li { border-radius: 8px; padding: 8px 12px 8px 36px; margin-bottom: 6px; position: relative; font-size: 14px; border: 1px solid var(--line); background: var(--panel); }
+.sum li::before { position: absolute; left: 12px; top: 8px; font-weight: bold; }
+.sum li.ok { border-color: var(--app); } .sum li.ok::before { content: "○"; color: var(--app); }
+.sum li.none { border-color: var(--warn); } .sum li.none::before { content: "－"; color: var(--warn); }
+.sum li.warn { border-color: #c77700; } .sum li.warn::before { content: "!"; color: #c77700; }
+.sum li.info::before { content: "i"; color: var(--accent); }
+.csec { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 12px 14px; margin-bottom: 12px; }
+.csec h3 { font-size: 15px; margin: 0 0 4px; }
+.csec .desc { font-size: 12px; color: var(--sub); margin-bottom: 8px; }
+.tbl { width: 100%; overflow-x: auto; }
+.tbl table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.tbl th, .tbl td { border-bottom: 1px solid var(--line); padding: 5px 8px; text-align: left; vertical-align: top; }
+.tbl th { color: var(--sub); font-weight: normal; white-space: nowrap; background: var(--bg); }
+.st { font-weight: bold; white-space: nowrap; }
+.st.ok { color: var(--app); } .st.ng { color: var(--warn); } .st.dev { color: #c77700; }
+.src { font: inherit; font-size: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--accent); border-radius: 4px; padding: 0 6px; cursor: pointer; white-space: nowrap; }
+.items { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 8px; }
+.items span { font-size: 12px; border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; background: var(--bg); }
+.items span.hit { border-color: var(--app); background: var(--app-soft); }
+.grp { font-size: 12px; color: var(--sub); margin-top: 6px; }
+.keybtn { font: inherit; font-size: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--sub);
+  border-radius: 6px; padding: 1px 8px; cursor: pointer; margin-left: 8px; }
+.keybtn.ok { color: var(--app); border-color: var(--app); }
+.keybtn.ng { color: var(--warn); border-color: var(--warn); }
+.banner { background: var(--accent-soft); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px;
+  font-size: 13px; margin: 6px 0; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.banner button, .dlg button { font: inherit; font-size: 13px; border-radius: 6px; padding: 4px 12px; cursor: pointer;
+  border: 1px solid var(--accent); background: var(--panel); color: var(--accent); }
+.dlg button.primary { background: var(--accent); color: #fff; }
+dialog.dlg { border: 1px solid var(--line); border-radius: 12px; padding: 0; width: min(480px, calc(100% - 32px));
+  background: var(--panel); color: var(--ink); box-shadow: 0 8px 32px rgba(0,0,0,.2); }
+dialog.dlg::backdrop { background: rgba(0,0,0,.4); }
+.dlg .in { padding: 18px 20px; }
+.dlg h2 { font-size: 16px; margin: 0 0 8px; }
+.dlg p { font-size: 13px; color: var(--sub); margin: 0 0 12px; }
+.dlg .row { display: flex; gap: 6px; }
+.dlg input[type=password], .dlg input[type=text] { flex: 1; min-width: 0; font: inherit; padding: 8px 10px;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
+.dlg label.chk { display: flex; gap: 6px; align-items: center; font-size: 13px; margin: 10px 0 4px; }
+.dlg .msg { font-size: 13px; min-height: 20px; margin: 6px 0; }
+.dlg .msg.ng { color: var(--warn); }
+.dlg .btns { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 8px; }
+.dlg a { color: var(--accent); }
+
+@media (max-width: 900px) {
+  .compare { grid-template-columns: 1fr; }
+  .card .thumb { width: 90px; }
+}
+@media (max-width: 560px) {
+  .card .thumb { display: none; }
+  .brand .stats { display: none; }
+}
+</style>
+</head>
+<body data-tab="manual">
+<header>
+  <div class="wrap">
+    <div class="brand">
+      <h1>TP様用情報検索</h1><span class="tag">Web版</span>
+      <span class="stats"></span>
+      <button type="button" class="keybtn" id="keyBtn" hidden>APIキー</button>
+    </div>
+    <div class="tabs" id="tabs">
+      <button type="button" data-v="manual" class="on">nanoWIN 取説検索</button>
+      <button type="button" data-v="compat" id="compatTab" hidden>対応表で確認 <span class="new">v2</span></button>
+    </div>
+    <form class="search compat-only" id="cform">
+      <input id="cq" type="search" placeholder="車種・型式・年式・システムで確認（例: プリウス ZVW60 BSM エーミング）" autocomplete="off">
+      <button type="submit">確認</button>
+    </form>
+    <div class="manual-only" id="manualHead">
+    <form class="search" id="form">
+      <input id="q" type="search" placeholder="症状・やりたいこと・画面のメッセージで検索（例: ペアリングできない）" autocomplete="off" autofocus>
+      <button type="submit">検索</button>
+    </form>
+    <div class="controls">
+      <div class="seg" id="lineSeg">
+        <button type="button" data-v="" class="on">すべて</button>
+        <button type="button" data-v="OBD検査用">OBD検査用</button>
+        <button type="button" data-v="整備用">整備用</button>
+      </div>
+      <div class="seg" id="viewSeg">
+        <button type="button" data-v="single" class="on">通常表示</button>
+        <button type="button" data-v="compare">方式を比較</button>
+      </div>
+      <label id="modeWrap">検索方式 <select id="mode"></select></label>
+    </div>
+    </div>
+  </div>
+</header>
+
+<div class="wrap compat-only" id="compatBody">
+  <div class="examples" id="cexamples"><span>例:</span></div>
+  <div class="note">TOOLPLANET の対応表（システム対応表・エーミング対応表）から該当する行を探して表示します。AIによる回答は作りません。
+    対応表に載っていないことは「記載が見つかりません」と表示します（＝非対応という意味ではありません）。</div>
+  <div id="cresults"><div class="empty">車種・型式・年式・システムを入れて確認してください。</div></div>
+</div>
+
+<div class="wrap manual-only" id="manualBody">
+  <div class="scope">対象: <b>nanoWIN の取扱説明書</b>（OBD検査用 取扱説明書・整備用ソフト 取扱説明書・各クイックスタートガイド）
+    <span class="stats" id="stats">読み込み中…</span></div>
+  <div class="examples" id="examples"><span>例:</span></div>
+  <div class="banner" id="keyBanner" hidden>
+    <span id="keyBannerText">現在はキーワード検索（BM25）で動作中です。Gemini APIキーを設定するとベクトル検索・ハイブリッド検索も使えます。</span>
+    <button type="button" id="keyBannerBtn">キーを設定</button>
+  </div>
+  <div class="meta" id="meta"></div>
+  <main id="results"><div class="empty">検索索引を読み込んでいます…</div></main>
+</div>
+
+<dialog class="dlg" id="keyDlg">
+  <form class="in" method="dialog" id="keyForm">
+    <h2>Gemini APIキーの入力</h2>
+    <p>ベクトル検索・ハイブリッド検索で、検索語を Gemini で数値化するために使います。
+      キーはこのブラウザ内にのみ保持し、Google Gemini API へ直接送信します（他のサーバへは送信・保存しません）。
+      キーは <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> で発行できます。</p>
+    <div class="row">
+      <input id="keyInput" type="password" autocomplete="off" spellcheck="false" placeholder="APIキーを貼り付け">
+      <button type="button" id="keyShow">表示</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="keyRemember"> このブラウザに記憶する（共用PCではチェックしない）</label>
+    <div class="msg" id="keyMsg"></div>
+    <div class="btns">
+      <button type="button" id="keyClear" hidden>キーを消去</button>
+      <button type="button" id="keySkip">キーなしで使う（BM25のみ）</button>
+      <button type="submit" class="primary" id="keySave">確認して使う</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="drawer-bg" id="drawerBg"></div>
+<aside class="drawer" id="drawer" aria-hidden="true"></aside>
+
+<script type="module">
+import { StaticSearchEngine, MissingKeyError } from "./assets/search_engine.js";
+import { CompatEngine } from "./assets/compat_engine.js";
+
+const EXAMPLES = ["ペアリングできない", "書込みできませんと出る", "DTC消したい", "車検証のQRコードで車両登録",
+  "エーミングの証明書", "パソコンを買い替えた", "保証期間", "特定DTC照会アプリとつながらない", "プリンタで印刷したい"];
+
+const C_EXAMPLES = ["プリウス ZVW60 BSM エーミング", "N-BOX JF3 カメラ エーミング", "アクア NHP10 走行調整", "2023年 ハスラー エーミング",
+  "CX-5 KF エーミング", "ベンツ Cクラス 205 カメラ", "エルフ 2020年 ステレオカメラ", "トヨタ レーダークルーズ 自己診断",
+  "トヨタ 作業サポート タイヤ空気圧", "日産 自己診断", "マセラティ ギブリ 作業サポート", "フェラーリ F430 Scuderia"];
+
+const state = { line: "", view: "single", mode: "bm25", defaultMode: "vec_body", last: null, ready: false };
+const cstate = { last: null, rows: {} };
+let engine = null;
+let compat = null;
+
+const $ = (id) => document.getElementById(id);
+
+// ---------- Gemini APIキー（ブラウザ内のみ保存） ----------
+const KEY_NAME = "nanowin-search-gemini-key";
+function storageGet(s) { try { return s.getItem(KEY_NAME) || ""; } catch { return ""; } }
+function storageSet(s, v) { try { v ? s.setItem(KEY_NAME, v) : s.removeItem(KEY_NAME); } catch {} }
+function getKey() { return storageGet(sessionStorage) || storageGet(localStorage); }
+function saveKey(v, remember) {
+  storageSet(sessionStorage, remember ? "" : v);
+  storageSet(localStorage, remember ? v : "");
+}
+function needsKey(mode) {
+  return mode === "vec_body" || mode === "vec" || mode === "hybrid";
+}
+
+function updateKeyUi(invalid = false) {
+  const has = !!getKey();
+  const b = $("keyBtn");
+  b.hidden = false;
+  b.className = "keybtn " + (has && !invalid ? "ok" : "ng");
+  b.textContent = has && !invalid ? "APIキー: 設定済み" : "APIキー: 未設定";
+  $("keyBanner").hidden = has && !invalid;
+  $("keyBannerText").textContent = invalid
+    ? "Gemini APIキーが正しくないため、ベクトル検索・ハイブリッドは使えません（BM25と対応表は使えます）。"
+    : "現在はキーワード検索（BM25）で動作中です。Gemini APIキーを設定するとベクトル検索・ハイブリッド検索も使えます。";
+}
+
+function openKeyDialog(msg = "") {
+  $("keyInput").value = getKey();
+  $("keyInput").type = "password"; $("keyShow").textContent = "表示";
+  $("keyRemember").checked = !!storageGet(localStorage);
+  $("keyClear").hidden = !getKey();
+  $("keyMsg").textContent = msg; $("keyMsg").className = "msg" + (msg ? " ng" : "");
+  $("keyDlg").showModal();
+  $("keyInput").focus();
+}
+
+$("keyShow").onclick = () => {
+  const i = $("keyInput"); const show = i.type === "password";
+  i.type = show ? "text" : "password"; $("keyShow").textContent = show ? "隠す" : "表示";
+};
+
+$("keyForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const v = $("keyInput").value.trim();
+  if (!v) { $("keyMsg").textContent = "キーを入力してください。"; $("keyMsg").className = "msg ng"; return; }
+  $("keyMsg").textContent = "確認中…"; $("keyMsg").className = "msg"; $("keySave").disabled = true;
+  try {
+    await engine.embedQuery("接続設定", v);
+    saveKey(v, $("keyRemember").checked);
+    $("keyDlg").close();
+    updateKeyUi();
+    if (state.mode.startsWith("bm25")) {
+      state.mode = state.defaultMode;
+      $("mode").value = state.mode;
+    }
+    if ($("q").value.trim()) run();
+  } catch (err) {
+    $("keyMsg").textContent = err.message || String(err);
+    $("keyMsg").className = "msg ng";
+  } finally {
+    $("keySave").disabled = false;
+  }
+});
+
+$("keySkip").onclick = () => {
+  $("keyDlg").close();
+  if (!getKey() && needsKey(state.mode)) {
+    state.mode = "bm25";
+    $("mode").value = "bm25";
+  }
+  updateKeyUi();
+  if (document.body.dataset.tab === "manual" && $("q").value.trim()) run();
+};
+
+$("keyClear").onclick = () => {
+  saveKey("", false);
+  $("keyInput").value = "";
+  $("keyClear").hidden = true;
+  if (needsKey(state.mode)) { state.mode = "bm25"; $("mode").value = "bm25"; }
+  updateKeyUi();
+};
+
+$("keyBtn").onclick = () => openKeyDialog();
+$("keyBannerBtn").onclick = () => openKeyDialog();
+
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function highlight(text, terms) {
+  let h = esc(text);
+  const ts = (terms || []).filter(t => t && t.length >= 2).map(t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  if (!ts.length) return h;
+  return h.replace(new RegExp("(" + ts.join("|") + ")", "gi"), "<mark>$1</mark>");
+}
+function pageImg(h, pdfPage) { return `./data/pages/${encodeURIComponent(h.doc_key)}_p${pdfPage}.jpg`; }
+
+async function fetchJson(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url} の読み込みに失敗しました (${r.status})`);
+  return r.json();
+}
+
+async function init() {
+  try {
+    const [sections, enrich, thesaurus, bm25Index, compatRecs] = await Promise.all([
+      fetchJson("./data/sections.json"),
+      fetchJson("./data/enrich.json"),
+      fetchJson("./data/thesaurus.json"),
+      fetchJson("./data/bm25_index.json"),
+      fetchJson("./data/compat.json").catch(() => null),
+    ]);
+
+    engine = new StaticSearchEngine({
+      sections,
+      enrich,
+      thesaurus,
+      bm25Index,
+      loadEmbedding: async (which) => {
+        const r = await fetch(`./data/emb_${which}.bin`);
+        if (!r.ok) throw new Error(`埋め込みデータ (emb_${which}.bin) の読み込みに失敗しました (${r.status})`);
+        return new Float32Array(await r.arrayBuffer());
+      },
+    });
+    if (compatRecs) compat = new CompatEngine(compatRecs);
+
+    const info = bm25Index.info;
+    $("stats").textContent = `${info.n_sections}節 ／ 想定質問 ${info.n_questions}件 ／ 言い換え ${info.n_thesaurus}グループ`;
+    state.defaultMode = info.default_mode;
+    state.modes = info.modes;
+    state.compareModes = info.compare_modes;
+    state.mode = getKey() ? info.default_mode : "bm25";
+
+    const sel = $("mode");
+    for (const [k, v] of Object.entries(info.modes)) {
+      sel.add(new Option(v, k, k === state.mode, k === state.mode));
+    }
+    updateKeyUi();
+
+    for (const ex of EXAMPLES) {
+      const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = ex;
+      b.onclick = () => { $("q").value = ex; run(); };
+      $("examples").appendChild(b);
+    }
+
+    state.ready = true;
+    $("results").innerHTML = `<div class="empty">検索語を入力してください。</div>`;
+
+    const u = new URLSearchParams(location.search);
+    const pick = (segId, v) => [...$(segId).children].forEach(x => x.classList.toggle("on", x.dataset.v === v));
+    if (u.get("line")) { state.line = u.get("line"); pick("lineSeg", state.line); }
+    if (u.get("view") === "compare") { state.view = "compare"; pick("viewSeg", "compare"); $("modeWrap").style.display = "none"; }
+    if (u.get("mode") && info.modes[u.get("mode")]) { state.mode = u.get("mode"); sel.value = state.mode; }
+    if (u.get("q")) { $("q").value = u.get("q"); await run(); }
+    if (u.get("open")) openDetail(u.get("open"));
+    initCompat(u);
+  } catch (err) {
+    $("stats").textContent = "読み込みエラー";
+    $("results").innerHTML = `<div class="error">データの読み込みに失敗しました: ${esc(err.message || err)}<br>
+      ※ローカルファイルを直接 (file://) 開いた場合はブラウザの制限で読み込めません。Webサーバまたは GitHub Pages 経由で開いてください。</div>`;
+  }
+}
+
+function bindSeg(id, key) {
+  $(id).addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    [...$(id).children].forEach(x => x.classList.toggle("on", x === b));
+    state[key] = b.dataset.v;
+    $("modeWrap").style.display = state.view === "compare" ? "none" : "";
+    if ($("q").value.trim()) run();
+  });
+}
+
+async function execOneMode(q, mode, line, topK, apiKey) {
+  const t0 = performance.now();
+  try {
+    const r = await engine.search(q, { mode, line: line || null, topK, apiKey });
+    r.elapsed_ms = Math.round(performance.now() - t0);
+    return r;
+  } catch (e) {
+    return {
+      query: q,
+      mode,
+      hits: [],
+      expanded: [],
+      terms: [],
+      error: e.message || String(e),
+      key_error: e instanceof MissingKeyError || !!e.keyError,
+      elapsed_ms: Math.round(performance.now() - t0),
+    };
+  }
+}
+
+async function run() {
+  if (!state.ready) return;
+  const q = $("q").value.trim();
+  if (!q) return;
+  const apiKey = getKey();
+  if (state.view === "single" && needsKey(state.mode) && !apiKey) {
+    openKeyDialog("この検索方式には Gemini APIキーが必要です（キーなしなら BM25 で検索できます）。");
+    return;
+  }
+  $("meta").textContent = "検索中…";
+  let results;
+  if (state.view === "compare") {
+    const entries = await Promise.all(
+      state.compareModes.map(async m => [m, await execOneMode(q, m, state.line, 5, apiKey)])
+    );
+    const data = Object.fromEntries(entries);
+    renderCompare(data);
+    results = Object.values(data);
+  } else {
+    const data = await execOneMode(q, state.mode, state.line, 10, apiKey);
+    renderSingle(data);
+    results = [data];
+  }
+  const keyErr = results.find(r => r.key_error);
+  if (keyErr) updateKeyUi(!!apiKey);
+}
+
+function metaLine(r, extra = "") {
+  const exp = r.expanded && r.expanded.length
+    ? `<span class="exp">言い換えでも検索: ${r.expanded.slice(0, 10).map(t => `<i>${esc(t)}</i>`).join("")}</span>` : "";
+  return `「<b>${esc(r.query)}</b>」 ${extra}${exp}`;
+}
+
+function cardHtml(h, i, terms, compact) {
+  const page = h.pdf_pages[0];
+  const why = h.matched_question ? `<div class="why">近い想定質問: <q>${esc(h.matched_question)}</q></div>` : "";
+  const snip = h.snippet.slice(0, compact ? 2 : 3).map(l => `<div>${highlight(l, terms)}</div>`).join("");
+  return `<article class="card" data-id="${esc(h.id)}">
+    <div class="body">
+      <div class="badges"><span class="rank">${i + 1}</span><span class="badge ${esc(h.line)}">${esc(h.line)}</span>
+        <span>${esc(h.doc)}</span><span>p.${h.printed_page}</span></div>
+      <h3>${h.section_no ? `<span class="no">${esc(h.section_no)}</span>` : ""}${highlight(h.title, terms)}</h3>
+      ${h.path.length ? `<div class="crumb">${esc(h.path.join(" › "))}</div>` : ""}
+      <div class="snip">${snip}</div>${why}
+    </div>
+    <div class="thumb"><img loading="lazy" src="${pageImg(h, page)}" alt="p.${h.printed_page} のページ画像"><small>p.${h.printed_page}</small></div>
+  </article>`;
+}
+
+function renderSingle(r) {
+  state.last = r;
+  $("meta").innerHTML = metaLine(r, `${state.modes[r.mode]} ／ ${r.hits.length}件 ／ ${r.elapsed_ms}ms`);
+  if (r.error) { $("results").innerHTML = `<div class="error">エラー: ${esc(r.error)}</div>`; return; }
+  $("results").innerHTML = r.hits.length ? r.hits.map((h, i) => cardHtml(h, i, r.terms, false)).join("")
+    : `<div class="empty">該当する記載が見つかりませんでした。言い方を変えるか、系統の絞り込みを外してみてください。</div>`;
+}
+
+function renderCompare(data) {
+  const first = data[state.compareModes[0]];
+  state.last = first;
+  $("meta").innerHTML = metaLine(data.hybrid || first, "（上位5件）");
+  $("results").innerHTML = `<div class="compare">${state.compareModes.map(m => {
+    const r = data[m];
+    const body = r.error ? `<div class="error">${esc(r.error)}</div>`
+      : r.hits.length ? r.hits.map((h, i) => cardHtml(h, i, r.terms, true)).join("") : `<div class="empty">該当なし</div>`;
+    return `<section class="col"><h2>${esc(state.modes[m])}<small>${r.elapsed_ms}ms</small></h2>${body}</section>`;
+  }).join("")}</div>`;
+}
+
+$("results").addEventListener("mouseover", e => {
+  if (state.view !== "compare") return;
+  const c = e.target.closest(".card");
+  document.querySelectorAll(".card.same").forEach(x => x.classList.remove("same"));
+  if (c) document.querySelectorAll(`.card[data-id="${CSS.escape(c.dataset.id)}"]`).forEach(x => x.classList.add("same"));
+});
+$("results").addEventListener("click", e => { const c = e.target.closest(".card"); if (c) openDetail(c.dataset.id); });
+
+function openDetail(id) {
+  const s = engine.getSection(id);
+  if (!s) return;
+  const terms = (state.last && state.last.terms) || [];
+  const pdfLink = `./pdf/manuals/${encodeURIComponent(s.pdf_file)}#page=${s.pdf_pages[0]}`;
+  $("drawer").innerHTML = `
+    <div class="head"><div>
+        <div class="badges"><span class="badge ${esc(s.line)}">${esc(s.line)}</span><span>${esc(s.doc)}</span><span>p.${s.printed_page}</span></div>
+        <h2>${s.section_no ? esc(s.section_no) + " " : ""}${esc(s.title)}</h2>
+        ${s.path.length ? `<div class="crumb">${esc(s.path.join(" › "))}</div>` : ""}
+      </div><button class="x" id="closeDrawer" aria-label="閉じる">×</button></div>
+    <div class="content">
+      <div class="actions"><a class="btn" href="${pdfLink}" target="_blank" rel="noopener">PDF原本をこのページで開く</a></div>
+      <div class="fulltext">${highlight(s.text, terms)}</div>
+      ${s.questions && s.questions.length ? `<details><summary>索引用の想定質問（AI生成・${s.questions.length}件）</summary>
+        <ul>${s.questions.map(q => `<li>${esc(q)}</li>`).join("")}</ul>
+        <div class="note">検索でこの節を見つけやすくするための索引です。画面上の回答には使っていません。</div></details>` : ""}
+      <div class="pages">${s.pdf_pages.map(p => `<img loading="lazy" src="./data/pages/${encodeURIComponent(s.doc_key)}_p${p}.jpg" alt="PDF ${p}ページ">`).join("")}</div>
+    </div>`;
+  $("drawer").classList.add("open"); $("drawerBg").classList.add("open"); $("drawer").setAttribute("aria-hidden", "false");
+  $("drawer").scrollTop = 0;
+  $("closeDrawer").onclick = closeDetail;
+}
+
+function closeDetail() { $("drawer").classList.remove("open"); $("drawerBg").classList.remove("open"); $("drawer").setAttribute("aria-hidden", "true"); }
+$("drawerBg").onclick = closeDetail;
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeDetail(); });
+
+$("form").addEventListener("submit", e => { e.preventDefault(); run(); });
+$("mode").addEventListener("change", e => {
+  state.mode = e.target.value;
+  if (needsKey(state.mode) && !getKey()) {
+    openKeyDialog("この検索方式には Gemini APIキーが必要です（キーなしなら BM25 で検索できます）。");
+    return;
+  }
+  if ($("q").value.trim()) run();
+});
+bindSeg("lineSeg", "line");
+bindSeg("viewSeg", "view");
+
+// ================= v2: 対応表で確認 =================
+function setTab(tab) {
+  document.body.dataset.tab = tab;
+  [...$("tabs").children].forEach(b => b.classList.toggle("on", b.dataset.v === tab));
+  (tab === "compat" ? $("cq") : $("q")).focus();
+}
+$("tabs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) setTab(b.dataset.v); });
+
+function initCompat(u) {
+  if (!compat) return;
+  $("compatTab").hidden = false;
+  for (const ex of C_EXAMPLES) {
+    const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = ex;
+    b.onclick = () => { $("cq").value = ex; runCompat(); };
+    $("cexamples").appendChild(b);
+  }
+  if (u.get("tab") === "compat") setTab("compat");
+  if (u.get("cq")) { $("cq").value = u.get("cq"); runCompat(); }
+  if (u.get("csrc") && cstate.last) {
+    const r = cstate.last; const row = (r[u.get("csrc")] || [])[0]; if (row) openCompatSource(row);
+  }
+}
+$("cform").addEventListener("submit", e => { e.preventDefault(); runCompat(); });
+
+function runCompat() {
+  if (!compat) return;
+  const q = $("cq").value.trim(); if (!q) return;
+  const r = compat.search(q);
+  cstate.last = r;
+  renderCompatResult(r);
+}
+
+const stCls = s => s === "○" ? "ok" : s === "×" ? "ng" : s ? "dev" : "";
+const stTxt = s => s || "（空欄）";
+function srcBtn(row) { return `<button type="button" class="src" data-src="${row.id}">p.${row.page}</button>`; }
+
+function renderCompatResult(r) {
+  if (r.error) { $("cresults").innerHTML = `<div class="error">${esc(r.error)}</div>`; return; }
+  const it = r.interpretation || {};
+  const chip = (k, v) => `<span class="k">${k}</span>` + (v && v.length ? [].concat(v).map(x => `<i>${esc(x)}</i>`).join("") : `<i class="none">指定なし</i>`);
+  const yr = it.year ? [it.year[2].trim()] : [];
+  let h = `<div class="interp">${chip("メーカー", it.makers)}${chip("車種", it.vehicle_names)}${chip("型式", it.codes)}${chip("年式", yr)}`
+        + `${chip("機能", it.func ? [it.func] : [])}${chip("システム語", [...(it.system_groups || []), ...(it.system_literals || [])])}</div>`;
+  h += `<ul class="sum">${(r.summary || []).map(s => `<li class="${s.level}">${esc(s.text)}</li>`).join("")}</ul>`;
+
+  let vehicleSec = "";
+  if (r.vehicle_rows && r.vehicle_rows.length) {
+    const hasSys = r.vehicle_rows.some(x => x.system), hasMethod = r.vehicle_rows.some(x => x.method),
+          hasItem = r.vehicle_rows.some(x => x.item || x.kind === "vehicle");
+    const unmatched = r.vehicle_system_filtered === false;
+    vehicleSec += `<section class="csec"><h3>車種別の対応（${r.vehicle_total}件${r.vehicle_total > r.vehicle_rows.length ? `・先頭${r.vehicle_rows.length}件を表示` : ""}）</h3>
+      <div class="desc">エーミング対応表（車種別）・スーパーカー対応表・マセラティ対応表の該当行です。${unmatched ? "<b>指定のシステム語には当てはまりません。</b>この車種の記載として参考に表示しています。" : ""}</div><div class="tbl"><table>
+      <tr><th>メーカー</th><th>車種</th><th>型式</th><th>年式</th>${hasSys ? "<th>システム</th>" : ""}${hasMethod ? "<th>調整方式</th>" : ""}${hasItem ? "<th>機能・項目</th>" : ""}<th>対応</th><th>資料</th></tr>
+      ${r.vehicle_rows.map(x => `<tr><td>${esc(x.maker)}</td><td>${esc(x.vehicle)}${x.submodel ? " " + esc(x.submodel) : ""}${x.grade ? `<br><small>${esc(x.grade)}</small>` : ""}</td>
+        <td>${esc(x.model_code || "")}</td><td>${esc(x.years || "")}</td>${hasSys ? `<td>${esc(x.system || "")}</td>` : ""}${hasMethod ? `<td>${esc(x.method || "")}</td>` : ""}
+        ${hasItem ? `<td>${esc([x.func, x.group, x.item].filter(Boolean).join(" ／ "))}</td>` : ""}
+        <td class="st ${stCls(x.status)}">${esc(stTxt(x.status))}${x.note ? `<br><small>${esc(x.note)}</small>` : ""}</td><td>${esc(x.doc)} ${srcBtn(x)}</td></tr>`).join("")}
+      </table></div></section>`;
+  }
+  const vehicleLater = r.vehicle_system_filtered === false && r.aiming_sys_rows && r.aiming_sys_rows.length;
+  if (!vehicleLater) h += vehicleSec;
+
+  if (r.aiming_sys_rows && r.aiming_sys_rows.length) {
+    h += `<section class="csec"><h3>メーカー別のエーミング対応表（${r.aiming_sys_total}件）</h3>
+      <div class="desc">「対応車種」は例示です（「など」付き）。記載の車種以外が対象外という意味ではありません。</div><div class="tbl"><table>
+      <tr><th>メーカー</th><th>名称</th><th>システム名</th><th>方式</th><th>対応</th><th>対応車種（例示）</th><th>資料</th></tr>
+      ${r.aiming_sys_rows.map(x => `<tr><td>${esc(x.maker)}</td><td>${esc(x.name)}</td><td>${esc(x.system)}</td><td>${esc(x.method)}</td>
+        <td class="st ${stCls(x.status)}">${esc(stTxt(x.status))}</td><td>${esc(x.vehicles_example)}</td><td>${srcBtn(x)}</td></tr>`).join("")}
+      </table></div></section>`;
+  }
+  if (vehicleLater) h += vehicleSec;
+
+  if (r.system_rows && r.system_rows.length) {
+    const groups = {};
+    for (const x of r.system_rows) { const k = `${x.maker}｜${x.func}｜${x.group}`; (groups[k] = groups[k] || []).push(x); }
+    const body = Object.entries(groups).map(([k, xs]) => {
+      const [mk, fn, gp] = k.split("｜");
+      return `<div class="grp">${esc(mk)} ／ ${esc(fn)} ／ ${esc(gp)} ${srcBtn(xs[0])}</div>
+        <div class="items">${xs.map(x => `<span${r.system_is_full_list ? "" : ' class="hit"'} title="${esc(x.note || "")}">${esc(x.item)}${x.note ? " ※" : ""}</span>`).join("")}</div>`;
+    }).join("");
+    const head = `メーカーの対応システム一覧（${r.system_total}項目）`;
+    const desc = `<div class="desc">メーカー単位の一覧です（車種別ではありません）。対応年式内でも、車種やシステムによって未対応の場合があります。</div>`;
+    h += r.system_is_full_list
+      ? `<section class="csec"><details><summary><h3 style="display:inline">${head}</h3>（クリックで開く）</summary>${desc}${body}</details></section>`
+      : `<section class="csec"><h3>${head}</h3>${desc}${body}</section>`;
+  }
+
+  if (r.years_rows && r.years_rows.length) {
+    const makers = [...new Set(r.years_rows.map(x => x.maker))];
+    const funcs = [...new Set(r.years_rows.map(x => x.func))];
+    const cell = (m, f) => (r.years_rows.find(x => x.maker === m && x.func === f) || {}).value || "";
+    h += `<section class="csec"><h3>対応年式（検証済み分）</h3><div class="desc">${esc(r.years_rows[0].doc)} ${srcBtn(r.years_rows[0])}</div><div class="tbl"><table>
+      <tr><th>メーカー</th>${funcs.map(f => `<th>${esc(f)}</th>`).join("")}</tr>
+      ${makers.map(m => `<tr><td>${esc(m)}</td>${funcs.map(f => `<td>${esc(cell(m, f))}</td>`).join("")}</tr>`).join("")}
+      </table></div><div class="desc" style="margin-top:6px">${esc(r.years_rows[0].page_note || "")}</div></section>`;
+  }
+  $("cresults").innerHTML = h;
+  cstate.rows = Object.fromEntries([...(r.vehicle_rows || []), ...(r.aiming_sys_rows || []), ...(r.system_rows || []), ...(r.years_rows || [])].map(x => [x.id, x]));
+}
+
+$("cresults").addEventListener("click", e => {
+  const b = e.target.closest(".src"); if (!b) return;
+  e.preventDefault(); openCompatSource(cstate.rows[b.dataset.src]);
+});
+
+function openCompatSource(x) {
+  if (!x) return;
+  $("drawer").innerHTML = `
+    <div class="head"><div>
+        <div class="badges"><span>${esc(x.doc)}</span><span>p.${x.page}</span></div>
+        <h2>${esc((x.kind === "system" ? [x.maker, x.func, x.group]
+              : x.kind === "years" ? [x.doc]
+              : [x.maker, x.vehicle || x.name || x.func, x.system || x.item || x.method]).filter(Boolean).join(" ／ "))}</h2>
+      </div><button class="x" id="closeDrawer" aria-label="閉じる">×</button></div>
+    <div class="content">
+      <div class="actions"><a class="btn" href="./pdf/compat/${encodeURIComponent(x.doc_key)}.pdf#page=${x.page}" target="_blank" rel="noopener">PDF原本をこのページで開く</a></div>
+      <div class="note">対応表の原本ページです。表示した行の内容を、ここで確認してください。</div>
+      <div class="pages"><img src="./data/compat_pages/${encodeURIComponent(x.doc_key)}_p${x.page}.jpg" alt="${esc(x.doc)} p.${x.page}"></div>
+    </div>`;
+  $("drawer").classList.add("open"); $("drawerBg").classList.add("open"); $("drawer").setAttribute("aria-hidden", "false");
+  $("drawer").scrollTop = 0;
+  $("closeDrawer").onclick = closeDetail;
+}
+
+init();
+</script>
+</body>
+</html>

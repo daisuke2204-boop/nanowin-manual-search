@@ -1,0 +1,39 @@
+# Default deny: ignore everything unless explicitly allowlisted for GitHub Pages
+*
+
+# Allowlisted root files
+!/.gitignore
+!/.nojekyll
+!/index.html
+
+# Allowlisted JS assets
+!/assets/
+/assets/*
+!/assets/*.js
+
+# Allowlisted data files only (excludes query_log.jsonl, goldenset.json, qsg_sections.json, compat_raw/, emb_*.npy)
+!/data/
+/data/*
+!/data/sections.json
+!/data/enrich.json
+!/data/thesaurus.json
+!/data/bm25_index.json
+!/data/compat.json
+!/data/emb_body.bin
+!/data/emb_full.bin
+!/data/pages/
+/data/pages/*
+!/data/pages/*.jpg
+!/data/compat_pages/
+/data/compat_pages/*
+!/data/compat_pages/*.jpg
+
+# Allowlisted PDFs
+!/pdf/
+/pdf/*
+!/pdf/manuals/
+/pdf/manuals/*
+!/pdf/manuals/*.pdf
+!/pdf/compat/
+/pdf/compat/*
+!/pdf/compat/*.pdf
