@@ -4,3 +4,5 @@ compatibility_date = "2026-01-01"
 
 [vars]
 ALLOWED_ORIGINS = "https://daisuke2204-boop.github.io"
+CLAUDE_MODEL = "claude-haiku-5-5"
+SECTIONS_URL = "https://daisuke2204-boop.github.io/nanowin-manual-search/data/sections.json"

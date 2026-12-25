@@ -74,7 +74,9 @@ main { padding-bottom: 40px; }
 .why q { color: var(--ink); }
 mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1px; }
 .empty { padding: 40px 0; text-align: center; color: var(--sub); }
-.error { color: var(--warn); font-size: 13px; padding: 6px 0; }
+.error { color: var(--warn); font-size: 13px; padding: 8px 0; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.error button { font: inherit; font-size: 13px; border-radius: 6px; padding: 4px 12px; cursor: pointer;
+  border: 1px solid var(--accent); background: var(--panel); color: var(--accent); }
 
 .compare { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .col h2 { font-size: 14px; margin: 0 0 8px; display: flex; justify-content: space-between; align-items: baseline; }
@@ -136,29 +138,6 @@ details ul { margin: 6px 0; padding-left: 20px; }
 .items span { font-size: 12px; border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; background: var(--bg); }
 .items span.hit { border-color: var(--app); background: var(--app-soft); }
 .grp { font-size: 12px; color: var(--sub); margin-top: 6px; }
-.keybtn { font: inherit; font-size: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--sub);
-  border-radius: 6px; padding: 1px 8px; cursor: pointer; margin-left: 8px; }
-.keybtn.ok { color: var(--app); border-color: var(--app); }
-.keybtn.ng { color: var(--warn); border-color: var(--warn); }
-.banner { background: var(--accent-soft); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px;
-  font-size: 13px; margin: 6px 0; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.banner button, .dlg button { font: inherit; font-size: 13px; border-radius: 6px; padding: 4px 12px; cursor: pointer;
-  border: 1px solid var(--accent); background: var(--panel); color: var(--accent); }
-.dlg button.primary { background: var(--accent); color: #fff; }
-dialog.dlg { border: 1px solid var(--line); border-radius: 12px; padding: 0; width: min(480px, calc(100% - 32px));
-  background: var(--panel); color: var(--ink); box-shadow: 0 8px 32px rgba(0,0,0,.2); }
-dialog.dlg::backdrop { background: rgba(0,0,0,.4); }
-.dlg .in { padding: 18px 20px; }
-.dlg h2 { font-size: 16px; margin: 0 0 8px; }
-.dlg p { font-size: 13px; color: var(--sub); margin: 0 0 12px; }
-.dlg .row { display: flex; gap: 6px; }
-.dlg input[type=password], .dlg input[type=text] { flex: 1; min-width: 0; font: inherit; padding: 8px 10px;
-  border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
-.dlg label.chk { display: flex; gap: 6px; align-items: center; font-size: 13px; margin: 10px 0 4px; }
-.dlg .msg { font-size: 13px; min-height: 20px; margin: 6px 0; }
-.dlg .msg.ng { color: var(--warn); }
-.dlg .btns { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 8px; }
-.dlg a { color: var(--accent); }
 
 @media (max-width: 900px) {
   .compare { grid-template-columns: 1fr; }
@@ -176,7 +155,6 @@ dialog.dlg::backdrop { background: rgba(0,0,0,.4); }
     <div class="brand">
       <h1>TP様用情報検索</h1><span class="tag">Web版</span>
       <span class="stats"></span>
-      <button type="button" class="keybtn" id="keyBtn" hidden>APIキー</button>
     </div>
     <div class="tabs" id="tabs">
       <button type="button" data-v="manual" class="on">nanoWIN 取説検索</button>
@@ -218,41 +196,17 @@ dialog.dlg::backdrop { background: rgba(0,0,0,.4); }
   <div class="scope">対象: <b>nanoWIN の取扱説明書</b>（OBD検査用 取扱説明書・整備用ソフト 取扱説明書・各クイックスタートガイド）
     <span class="stats" id="stats">読み込み中…</span></div>
   <div class="examples" id="examples"><span>例:</span></div>
-  <div class="banner" id="keyBanner" hidden>
-    <span id="keyBannerText">現在はキーワード検索（BM25）で動作中です。Gemini APIキーを設定するとベクトル検索・ハイブリッド検索も使えます。</span>
-    <button type="button" id="keyBannerBtn">キーを設定</button>
-  </div>
   <div class="meta" id="meta"></div>
   <main id="results"><div class="empty">検索索引を読み込んでいます…</div></main>
 </div>
-
-<dialog class="dlg" id="keyDlg">
-  <form class="in" method="dialog" id="keyForm">
-    <h2>Gemini APIキーの入力</h2>
-    <p>ベクトル検索・ハイブリッド検索で、検索語を Gemini で数値化するために使います。
-      キーはこのブラウザ内にのみ保持し、Google Gemini API へ直接送信します（他のサーバへは送信・保存しません）。
-      キーは <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> で発行できます。</p>
-    <div class="row">
-      <input id="keyInput" type="password" autocomplete="off" spellcheck="false" placeholder="APIキーを貼り付け">
-      <button type="button" id="keyShow">表示</button>
-    </div>
-    <label class="chk"><input type="checkbox" id="keyRemember"> このブラウザに記憶する（共用PCではチェックしない）</label>
-    <div class="msg" id="keyMsg"></div>
-    <div class="btns">
-      <button type="button" id="keyClear" hidden>キーを消去</button>
-      <button type="button" id="keySkip">キーなしで使う（BM25のみ）</button>
-      <button type="submit" class="primary" id="keySave">確認して使う</button>
-    </div>
-  </form>
-</dialog>
 
 <div class="drawer-bg" id="drawerBg"></div>
 <aside class="drawer" id="drawer" aria-hidden="true"></aside>
 
 <script type="module">
-import { StaticSearchEngine, MissingKeyError } from "./assets/search_engine.js";
+import { StaticSearchEngine, SEARCH_MODES, COMPARE_MODES, DEFAULT_MODE } from "./assets/search_engine.js";
 import { CompatEngine } from "./assets/compat_engine.js";
-import { EMBED_PROXY_URL } from "./assets/config.js";
+import { CLAUDE_SEARCH_URL } from "./assets/config.js";
 
 const EXAMPLES = ["ペアリングできない", "書込みできませんと出る", "DTC消したい", "車検証のQRコードで車両登録",
   "エーミングの証明書", "パソコンを買い替えた", "保証期間", "特定DTC照会アプリとつながらない", "プリンタで印刷したい"];
@@ -261,104 +215,12 @@ const C_EXAMPLES = ["プリウス ZVW60 BSM エーミング", "N-BOX JF3 カメ�
   "CX-5 KF エーミング", "ベンツ Cクラス 205 カメラ", "エルフ 2020年 ステレオカメラ", "トヨタ レーダークルーズ 自己診断",
   "トヨタ 作業サポート タイヤ空気圧", "日産 自己診断", "マセラティ ギブリ 作業サポート", "フェラーリ F430 Scuderia"];
 
-const state = { line: "", view: "single", mode: "bm25", defaultMode: "vec_body", last: null, ready: false };
+const state = { line: "", view: "single", mode: DEFAULT_MODE, last: null, ready: false };
 const cstate = { last: null, rows: {} };
 let engine = null;
 let compat = null;
 
 const $ = (id) => document.getElementById(id);
-
-// ---------- Gemini APIキー（ブラウザ内のみ保存） ----------
-const KEY_NAME = "nanowin-search-gemini-key";
-function storageGet(s) { try { return s.getItem(KEY_NAME) || ""; } catch { return ""; } }
-function storageSet(s, v) { try { v ? s.setItem(KEY_NAME, v) : s.removeItem(KEY_NAME); } catch {} }
-function getKey() { return storageGet(sessionStorage) || storageGet(localStorage); }
-function saveKey(v, remember) {
-  storageSet(sessionStorage, remember ? "" : v);
-  storageSet(localStorage, remember ? v : "");
-}
-function needsKey(mode) {
-  return mode === "vec_body" || mode === "vec" || mode === "hybrid";
-}
-function hasServerProxy() {
-  return Boolean((EMBED_PROXY_URL || "").trim());
-}
-
-function updateKeyUi(invalid = false) {
-  if (hasServerProxy()) {
-    $("keyBtn").hidden = true;
-    $("keyBanner").hidden = true;
-    return;
-  }
-  const has = !!getKey();
-  const b = $("keyBtn");
-  b.hidden = false;
-  b.className = "keybtn " + (has && !invalid ? "ok" : "ng");
-  b.textContent = has && !invalid ? "APIキー: 設定済み" : "APIキー: 未設定";
-  $("keyBanner").hidden = has && !invalid;
-  $("keyBannerText").textContent = invalid
-    ? "Gemini APIキーが正しくないため、ベクトル検索・ハイブリッドは使えません（BM25と対応表は使えます）。"
-    : "現在はキーワード検索（BM25）で動作中です。Gemini APIキーを設定するとベクトル検索・ハイブリッド検索も使えます。";
-}
-
-function openKeyDialog(msg = "") {
-  $("keyInput").value = getKey();
-  $("keyInput").type = "password"; $("keyShow").textContent = "表示";
-  $("keyRemember").checked = !!storageGet(localStorage);
-  $("keyClear").hidden = !getKey();
-  $("keyMsg").textContent = msg; $("keyMsg").className = "msg" + (msg ? " ng" : "");
-  $("keyDlg").showModal();
-  $("keyInput").focus();
-}
-
-$("keyShow").onclick = () => {
-  const i = $("keyInput"); const show = i.type === "password";
-  i.type = show ? "text" : "password"; $("keyShow").textContent = show ? "隠す" : "表示";
-};
-
-$("keyForm").addEventListener("submit", async e => {
-  e.preventDefault();
-  const v = $("keyInput").value.trim();
-  if (!v) { $("keyMsg").textContent = "キーを入力してください。"; $("keyMsg").className = "msg ng"; return; }
-  $("keyMsg").textContent = "確認中…"; $("keyMsg").className = "msg"; $("keySave").disabled = true;
-  try {
-    await engine.embedQuery("接続設定", v);
-    saveKey(v, $("keyRemember").checked);
-    $("keyDlg").close();
-    updateKeyUi();
-    if (state.mode.startsWith("bm25")) {
-      state.mode = state.defaultMode;
-      $("mode").value = state.mode;
-    }
-    if ($("q").value.trim()) run();
-  } catch (err) {
-    $("keyMsg").textContent = err.message || String(err);
-    $("keyMsg").className = "msg ng";
-  } finally {
-    $("keySave").disabled = false;
-  }
-});
-
-$("keySkip").onclick = () => {
-  $("keyDlg").close();
-  if (!getKey() && needsKey(state.mode)) {
-    state.mode = "bm25";
-    $("mode").value = "bm25";
-  }
-  updateKeyUi();
-  if (document.body.dataset.tab === "manual" && $("q").value.trim()) run();
-};
-
-$("keyClear").onclick = () => {
-  saveKey("", false);
-  $("keyInput").value = "";
-  $("keyClear").hidden = true;
-  if (needsKey(state.mode)) { state.mode = "bm25"; $("mode").value = "bm25"; }
-  updateKeyUi();
-};
-
-$("keyBtn").onclick = () => openKeyDialog();
-$("keyBannerBtn").onclick = () => openKeyDialog();
 
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function highlight(text, terms) {
@@ -390,27 +252,20 @@ async function init() {
       enrich,
       thesaurus,
       bm25Index,
-      embedProxyUrl: EMBED_PROXY_URL,
-      loadEmbedding: async (which) => {
-        const r = await fetch(`./data/emb_${which}.bin`);
-        if (!r.ok) throw new Error(`埋め込みデータ (emb_${which}.bin) の読み込みに失敗しました (${r.status})`);
-        return new Float32Array(await r.arrayBuffer());
-      },
+      claudeSearchUrl: CLAUDE_SEARCH_URL,
     });
     if (compatRecs) compat = new CompatEngine(compatRecs);
 
     const info = bm25Index.info;
     $("stats").textContent = `${info.n_sections}節 ／ 想定質問 ${info.n_questions}件 ／ 言い換え ${info.n_thesaurus}グループ`;
-    state.defaultMode = info.default_mode;
-    state.modes = info.modes;
-    state.compareModes = info.compare_modes;
-    state.mode = (hasServerProxy() || getKey()) ? info.default_mode : "bm25";
+    state.modes = SEARCH_MODES;
+    state.compareModes = COMPARE_MODES;
+    state.mode = CLAUDE_SEARCH_URL ? DEFAULT_MODE : "bm25";
 
     const sel = $("mode");
-    for (const [k, v] of Object.entries(info.modes)) {
+    for (const [k, v] of Object.entries(SEARCH_MODES)) {
       sel.add(new Option(v, k, k === state.mode, k === state.mode));
     }
-    updateKeyUi();
 
     for (const ex of EXAMPLES) {
       const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = ex;
@@ -419,13 +274,13 @@ async function init() {
     }
 
     state.ready = true;
-    $("results").innerHTML = `<div class="empty">検索語を入力してください。</div>`;
+    $("results").innerHTML = `<div class="empty">検索語を入力してください（AIによる回答文は作らず、該当する取説の原文とページ画像を表示します）。</div>`;
 
     const u = new URLSearchParams(location.search);
     const pick = (segId, v) => [...$(segId).children].forEach(x => x.classList.toggle("on", x.dataset.v === v));
     if (u.get("line")) { state.line = u.get("line"); pick("lineSeg", state.line); }
     if (u.get("view") === "compare") { state.view = "compare"; pick("viewSeg", "compare"); $("modeWrap").style.display = "none"; }
-    if (u.get("mode") && info.modes[u.get("mode")]) { state.mode = u.get("mode"); sel.value = state.mode; }
+    if (u.get("mode") && SEARCH_MODES[u.get("mode")]) { state.mode = u.get("mode"); sel.value = state.mode; }
     if (u.get("q")) { $("q").value = u.get("q"); await run(); }
     if (u.get("open")) openDetail(u.get("open"));
     initCompat(u);
@@ -446,10 +301,10 @@ function bindSeg(id, key) {
   });
 }
 
-async function execOneMode(q, mode, line, topK, apiKey) {
+async function execOneMode(q, mode, line, topK) {
   const t0 = performance.now();
   try {
-    const r = await engine.search(q, { mode, line: line || null, topK, apiKey });
+    const r = await engine.search(q, { mode, line: line || null, topK });
     r.elapsed_ms = Math.round(performance.now() - t0);
     return r;
   } catch (e) {
@@ -460,7 +315,6 @@ async function execOneMode(q, mode, line, topK, apiKey) {
       expanded: [],
       terms: [],
       error: e.message || String(e),
-      key_error: e instanceof MissingKeyError || !!e.keyError,
       elapsed_ms: Math.round(performance.now() - t0),
     };
   }
@@ -470,27 +324,16 @@ async function run() {
   if (!state.ready) return;
   const q = $("q").value.trim();
   if (!q) return;
-  const apiKey = getKey();
-  if (state.view === "single" && needsKey(state.mode) && !hasServerProxy() && !apiKey) {
-    openKeyDialog("この検索方式には Gemini APIキーが必要です（キーなしなら BM25 で検索できます）。");
-    return;
-  }
   $("meta").textContent = "検索中…";
-  let results;
   if (state.view === "compare") {
     const entries = await Promise.all(
-      state.compareModes.map(async m => [m, await execOneMode(q, m, state.line, 5, apiKey)])
+      state.compareModes.map(async m => [m, await execOneMode(q, m, state.line, 5)])
     );
-    const data = Object.fromEntries(entries);
-    renderCompare(data);
-    results = Object.values(data);
+    renderCompare(Object.fromEntries(entries));
   } else {
-    const data = await execOneMode(q, state.mode, state.line, 10, apiKey);
+    const data = await execOneMode(q, state.mode, state.line, 10);
     renderSingle(data);
-    results = [data];
   }
-  const keyErr = results.find(r => r.key_error);
-  if (keyErr) updateKeyUi(!!apiKey);
 }
 
 function metaLine(r, extra = "") {
@@ -518,14 +361,19 @@ function cardHtml(h, i, terms, compact) {
 function renderSingle(r) {
   state.last = r;
   $("meta").innerHTML = metaLine(r, `${state.modes[r.mode]} ／ ${r.hits.length}件 ／ ${r.elapsed_ms}ms`);
-  if (r.error) { $("results").innerHTML = `<div class="error">エラー: ${esc(r.error)}</div>`; return; }
+  if (r.error) {
+    $("results").innerHTML = `<div class="error"><span>エラー: ${esc(r.error)}</span>
+      <button type="button" id="fallbackBm25">BM25（キーワード検索）で検索する</button></div>`;
+    $("fallbackBm25").onclick = () => { state.mode = "bm25"; $("mode").value = "bm25"; run(); };
+    return;
+  }
   $("results").innerHTML = r.hits.length ? r.hits.map((h, i) => cardHtml(h, i, r.terms, false)).join("")
     : `<div class="empty">該当する記載が見つかりませんでした。言い方を変えるか、系統の絞り込みを外してみてください。</div>`;
 }
 
 function renderCompare(data) {
   const first = data[state.compareModes[0]];
-  state.last = first;
+  state.last = data.hybrid || first;
   $("meta").innerHTML = metaLine(data.hybrid || first, "（上位5件）");
   $("results").innerHTML = `<div class="compare">${state.compareModes.map(m => {
     const r = data[m];
@@ -572,14 +420,7 @@ $("drawerBg").onclick = closeDetail;
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeDetail(); });
 
 $("form").addEventListener("submit", e => { e.preventDefault(); run(); });
-$("mode").addEventListener("change", e => {
-  state.mode = e.target.value;
-  if (needsKey(state.mode) && !hasServerProxy() && !getKey()) {
-    openKeyDialog("この検索方式には Gemini APIキーが必要です（キーなしなら BM25 で検索できます）。");
-    return;
-  }
-  if ($("q").value.trim()) run();
-});
+$("mode").addEventListener("change", e => { state.mode = e.target.value; if ($("q").value.trim()) run(); });
 bindSeg("lineSeg", "line");
 bindSeg("viewSeg", "view");
 

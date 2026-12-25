@@ -1,12 +1,20 @@
-// v1: 取説検索エンジン (app/search_engine.py のブラウザ移植版)
-// BM25(事前計算済み転置索引) / ベクトル(Gemini REST API直叩き) / ハイブリッド(RRF)
+// v1: 取説検索エンジン（Claude AI検索 / BM25 / ハイブリッド RRF）
+// 生成AIの回答文は出さず、Claude API で該当する取扱説明書の節IDを選定し、原文とページ画像を表示する。
 
 const RRF_K = 60;
-const HYBRID_BM25_WEIGHT = 0.25;
+const HYBRID_BM25_WEIGHT = 0.35;
 const EXPANSION_WEIGHT = 0.4;
 const ASCII_TOKEN_RE = /[a-z0-9][a-z0-9.\-/]*/g;
 
-// 助詞・助動詞など単独1文字で誤爆しやすいひらがな
+export const SEARCH_MODES = {
+  claude: "Claude AI検索",
+  hybrid: "ハイブリッド（Claude＋BM25）",
+  bm25: "BM25（想定質問＋言い換え辞書）",
+  bm25_body: "BM25（本文のみ）",
+};
+export const COMPARE_MODES = ["bm25", "claude", "hybrid"];
+export const DEFAULT_MODE = "claude";
+
 const STOP_SINGLE_HIRA = new Set([
   "あ", "い", "う", "え", "お", "か", "が", "き", "く", "け", "こ",
   "さ", "し", "す", "せ", "そ", "た", "だ", "ち", "つ", "っ", "て", "で", "と", "ど",
@@ -14,20 +22,11 @@ const STOP_SINGLE_HIRA = new Set([
   "ま", "み", "む", "め", "も", "や", "ゆ", "よ", "ら", "り", "る", "れ", "ろ", "わ", "を", "ん",
 ]);
 
-// 助動詞・補助動詞などクエリ内でノイズになりやすいひらがな機能語
 const STOP_HIRA_WORDS = new Set([
   "ない", "いる", "ある", "なる", "せる", "れる", "られる", "させる",
-  "たい", "ない", "ます", "です", "まし", "でし", "くだ", "さい", "くださる",
+  "たい", "ます", "です", "まし", "でし", "くだ", "さい", "くださる",
   "よう", "いい", "よい", "しまう", "しまっ", "おく", "おい",
 ]);
-
-export class MissingKeyError extends Error {
-  constructor(message) {
-    super(message);
-    this.name = "MissingKeyError";
-    this.keyError = true;
-  }
-}
 
 export function norm(text) {
   return String(text || "").normalize("NFKC").toLowerCase();
@@ -36,37 +35,32 @@ export function norm(text) {
 export class StaticSearchEngine {
   /**
    * @param {object} opts
-   * @param {Array} opts.sections     data/sections.json
-   * @param {object} opts.enrich      data/enrich.json
-   * @param {Array} opts.thesaurus    data/thesaurus.json
-   * @param {object} opts.bm25Index   data/bm25_index.json
-   * @param {string} [opts.embedProxyUrl] Cloudflare Workers 等の中継プロキシURL (/embed)
-   * @param {(which: "body"|"full") => Promise<Float32Array>} [opts.loadEmbedding]
+   * @param {Array} opts.sections         data/sections.json
+   * @param {object} opts.enrich          data/enrich.json
+   * @param {Array} opts.thesaurus        data/thesaurus.json
+   * @param {object} opts.bm25Index       data/bm25_index.json
+   * @param {string} [opts.claudeSearchUrl] Cloudflare Worker /search URL
    */
-  constructor({ sections, enrich, thesaurus, bm25Index, embedProxyUrl = "", loadEmbedding }) {
+  constructor({ sections, enrich, thesaurus, bm25Index, claudeSearchUrl = "" }) {
     this.sections = sections;
+    this.indexById = new Map(sections.map((s, idx) => [s.id, idx]));
     this.enrich = enrich || {};
     this.thesaurus = thesaurus || [];
     this.info = bm25Index.info;
-    this.embMeta = bm25Index.emb_meta;
     this.bm25Body = bm25Index.bm25_body;
     this.bm25Full = bm25Index.bm25_full;
-    this.embedProxyUrl = (embedProxyUrl || "").trim();
+    this.claudeSearchUrl = (claudeSearchUrl || "").trim();
     this._qTokens = new Map(
       Object.entries(bm25Index.q_tokens || {}).map(([sid, qlist]) => [sid, qlist.map(arr => new Set(arr))])
     );
     this._thesaurusNorm = this.thesaurus.map(g => [g.canonical, ...(g.variants || [])].map(norm));
-    this._loadEmbedding = loadEmbedding || null;
-    this._embCache = new Map();       // query embedding cache
-    this._embMat = { body: null, full: null };
+    this._claudeCache = new Map();
 
-    // 語彙＋表層形マップから最長一致スキャン用の辞書を構築
     this._surfaceMap = bm25Index.surface_map || {};
     this._vocab = new Set([
       ...Object.keys(this.bm25Body.idf),
       ...Object.keys(this.bm25Full.idf),
     ]);
-    // マッチ候補: 2文字以上の全語彙 + 全surface_map + 1文字漢字/英数語彙
     this._dict = new Map();
     for (const term of this._vocab) {
       if (term.length === 1 && STOP_SINGLE_HIRA.has(term)) continue;
@@ -84,15 +78,11 @@ export class StaticSearchEngine {
       : null;
   }
 
-  /**
-   * ブラウザ上で janome なしに コーパス語彙・活用形マップ + Intl.Segmenter境界でトークン化する。
-   */
   tokenize(text) {
     const s = norm(text);
     const n = s.length;
     const tokens = [];
 
-    // Intl.Segmenter で「単語の開始/終了位置」の集合を作る（1文字漢字の途中誤爆を防ぐ）
     const boundaries = new Set([0, n]);
     const segWords = [];
     if (this._segmenter) {
@@ -103,7 +93,6 @@ export class StaticSearchEngine {
       }
     }
 
-    // 1) 全文に対して左から最長一致スキャン（2文字以上は複合語・活用形をそのまま拾い、1文字語は単語境界一致のみ許可）
     let i = 0;
     while (i < n) {
       let matchedLen = 0;
@@ -133,7 +122,6 @@ export class StaticSearchEngine {
       }
     }
 
-    // 2) ハイライト用に未知の2文字以上の非ひらがな単語も保持
     const existing = new Set(tokens);
     for (const w of segWords) {
       if (w.length >= 2 && !existing.has(w) && !STOP_HIRA_WORDS.has(w) && !/^[ぁ-ん]+$/.test(w)) {
@@ -142,7 +130,6 @@ export class StaticSearchEngine {
       }
     }
 
-    // 3) ASCII英数・型番・節番号トークン（Python版と同一）
     const ascii = s.match(ASCII_TOKEN_RE);
     if (ascii) tokens.push(...ascii);
 
@@ -207,96 +194,55 @@ export class StaticSearchEngine {
     return order;
   }
 
-  async embedQuery(query, apiKey) {
-    const key = (apiKey || "").trim();
-    const useProxy = !key && Boolean(this.embedProxyUrl);
-    if (!key && !useProxy) {
-      throw new MissingKeyError("Gemini APIキーが未設定のため、ベクトル検索は使えません");
+  async _claudeSearch(query, { line = null, topK = 10 } = {}) {
+    if (!this.claudeSearchUrl) {
+      throw new Error("Claude検索プロキシのURLが設定されていません");
     }
-    const cacheKey = `${useProxy ? "proxy" : key.slice(-8)}:${query}`;
-    if (this._embCache.has(cacheKey)) return this._embCache.get(cacheKey);
+    const reqK = Math.max(topK, 10);
+    const cacheKey = `${line || ""}|${reqK}|${query}`;
+    if (this._claudeCache.has(cacheKey)) {
+      return this._claudeCache.get(cacheKey);
+    }
 
-    let vals;
-    if (useProxy) {
-      let resp;
+    let resp;
+    try {
+      resp = await fetch(this.claudeSearchUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query, line: line || "", top_k: reqK }),
+      });
+    } catch (e) {
+      throw new Error(`Claude検索サーバに接続できません: ${e.message || e}`);
+    }
+
+    if (!resp.ok) {
+      let detail = "";
       try {
-        resp = await fetch(this.embedProxyUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: query }),
-        });
-      } catch (e) {
-        throw new Error(`埋め込み中継サーバに接続できません: ${e.message || e}`);
+        const j = await resp.json();
+        detail = j.error || "";
+      } catch {
+        detail = await resp.text().catch(() => "");
       }
-      if (!resp.ok) {
-        const msg = await resp.text().catch(() => "");
-        throw new Error(`埋め込み中継サーバでエラーが発生しました(${resp.status}): ${msg.slice(0, 120)}`);
-      }
-      const data = await resp.json();
-      vals = data.values || (data.embedding && data.embedding.values);
-    } else {
-      const model = this.embMeta.model || "gemini-embedding-001";
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:embedContent`;
-      let resp;
-      try {
-        resp = await fetch(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-          body: JSON.stringify({
-            model: `models/${model}`,
-            content: { parts: [{ text: query }] },
-            taskType: "RETRIEVAL_QUERY",
-          }),
-        });
-      } catch (e) {
-        throw new Error(`Gemini APIに接続できません（インターネット接続を確認）: ${e.message || e}`);
-      }
-      if (!resp.ok) {
-        const msg = await resp.text().catch(() => "");
-        if (resp.status === 401 || resp.status === 403 || msg.includes("API_KEY_INVALID") || msg.includes("API key not valid")) {
-          throw new MissingKeyError("Gemini APIキーが正しくありません");
-        }
-        throw new Error(`Gemini APIの呼び出しに失敗しました(${resp.status}): ${msg.slice(0, 120)}`);
-      }
-      const data = await resp.json();
-      vals = data.embedding && data.embedding.values;
+      throw new Error(`Claude検索エラー(${resp.status}): ${detail.slice(0, 140) || "応答に失敗しました"}`);
     }
 
-    if (!vals || !vals.length) throw new Error("Gemini APIの応答形式が不正です");
-    const v = Float32Array.from(vals);
-    let normSq = 0;
-    for (let i = 0; i < v.length; i++) normSq += v[i] * v[i];
-    const inv = 1 / Math.sqrt(normSq || 1);
-    for (let i = 0; i < v.length; i++) v[i] *= inv;
-    if (this._embCache.size > 500) this._embCache.clear();
-    this._embCache.set(cacheKey, v);
-    return v;
-  }
-
-  async _getEmbMatrix(which) {
-    if (this._embMat[which]) return this._embMat[which];
-    if (!this._loadEmbedding) throw new Error("埋め込みデータのローダーが未設定です");
-    this._embMat[which] = await this._loadEmbedding(which);
-    return this._embMat[which];
-  }
-
-  async _vec(query, full, apiKey) {
-    const which = full ? "full" : "body";
-    const [mat, qv] = await Promise.all([
-      this._getEmbMatrix(which),
-      this.embedQuery(query, apiKey),
-    ]);
-    const rows = this.embMeta.rows;
-    const dims = this.embMeta.dims;
-    const sims = new Array(rows);
-    for (let r = 0; r < rows; r++) {
-      const off = r * dims;
-      let dot = 0;
-      for (let d = 0; d < dims; d++) dot += mat[off + d] * qv[d];
-      sims[r] = [r, dot];
+    const data = await resp.json();
+    const ranking = [];
+    const ids = Array.isArray(data.ids) ? data.ids : [];
+    for (let r = 0; r < ids.length; r++) {
+      const idx = this.indexById.get(ids[r]);
+      if (idx !== undefined) {
+        ranking.push([idx, Math.max(0.01, 1 - r * 0.05)]);
+      }
     }
-    sims.sort((a, b) => b[1] - a[1]);
-    return sims;
+    const result = {
+      ranking,
+      aiTerms: Array.isArray(data.terms) ? data.terms : [],
+      model: data.model || "",
+    };
+    if (this._claudeCache.size > 200) this._claudeCache.clear();
+    this._claudeCache.set(cacheKey, result);
+    return result;
   }
 
   static _rrf(...weighted) {
@@ -308,19 +254,6 @@ export class StaticSearchEngine {
       }
     }
     return [...fused.entries()].sort((a, b) => b[1] - a[1]);
-  }
-
-  async rank(query, mode, apiKey) {
-    if (mode === "bm25_body") return this._bm25(query, false);
-    if (mode === "bm25") return this._bm25(query, true);
-    if (mode === "vec_body") return this._vec(query, false, apiKey);
-    if (mode === "vec") return this._vec(query, true, apiKey);
-    if (mode === "hybrid") {
-      const vecRank = await this._vec(query, false, apiKey);
-      const bmRank = this._bm25(query, true);
-      return StaticSearchEngine._rrf([1.0, vecRank], [HYBRID_BM25_WEIGHT, bmRank]);
-    }
-    throw new Error(`不明なモード: ${mode}`);
   }
 
   _snippet(text, terms, nLines = 3) {
@@ -356,13 +289,38 @@ export class StaticSearchEngine {
     return best;
   }
 
-  async search(query, { mode = "bm25", line = null, topK = 10, apiKey = null } = {}) {
+  async search(query, { mode = DEFAULT_MODE, line = null, topK = 10 } = {}) {
     const q = String(query || "").trim();
     if (!q) return { query: q, mode, hits: [], expanded: [], terms: [] };
-    const ranking = await this.rank(q, mode, apiKey);
+
+    let ranking = [];
+    let aiTerms = [];
+    let model = "";
+
+    if (mode === "bm25_body") {
+      ranking = this._bm25(q, false);
+    } else if (mode === "bm25") {
+      ranking = this._bm25(q, true);
+    } else if (mode === "claude") {
+      const cr = await this._claudeSearch(q, { line, topK });
+      ranking = cr.ranking;
+      aiTerms = cr.aiTerms;
+      model = cr.model;
+    } else if (mode === "hybrid") {
+      const cr = await this._claudeSearch(q, { line, topK });
+      const bm = this._bm25(q, true);
+      ranking = StaticSearchEngine._rrf([1.0, cr.ranking], [HYBRID_BM25_WEIGHT, bm]);
+      aiTerms = cr.aiTerms;
+      model = cr.model;
+    } else {
+      throw new Error(`不明なモード: ${mode}`);
+    }
+
     const expanded = mode === "bm25" || mode === "hybrid" ? this.expand(q) : [];
     const qTokens = new Set(this.tokenize(q));
-    const terms = [...new Set([...qTokens, ...expanded])].sort((a, b) => b.length - a.length);
+    const terms = [...new Set([...qTokens, ...expanded, ...aiTerms.map(norm)])]
+      .filter(t => t && t.length >= 2)
+      .sort((a, b) => b.length - a.length);
 
     const hits = [];
     for (const [idx, score] of ranking) {
@@ -381,11 +339,11 @@ export class StaticSearchEngine {
         pdf_pages: s.pdf_pages,
         doc_key: s.doc_key,
         snippet: this._snippet(s.text, terms),
-        matched_question: mode !== "bm25_body" && mode !== "vec_body" ? this._matchedQuestion(s.id, qTokens) : null,
+        matched_question: mode === "bm25" || mode === "hybrid" ? this._matchedQuestion(s.id, qTokens) : null,
       });
       if (hits.length >= topK) break;
     }
-    return { query: q, mode, hits, expanded, terms };
+    return { query: q, mode, hits, expanded, terms, model };
   }
 
   getSection(sid) {
