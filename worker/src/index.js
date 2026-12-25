@@ -80,7 +80,7 @@ function parseClaudeJson(rawText) {
   const start = candidate.indexOf("{");
   const end = candidate.lastIndexOf("}");
   if (start < 0 || end <= start) {
-    throw new Error("Claude response did not contain JSON");
+    throw new Error("Claude response did not contain JSON: " + trimmed.slice(0, 100));
   }
   return JSON.parse(candidate.slice(start, end + 1));
 }
@@ -109,8 +109,7 @@ async function callClaude({ apiKey, model, catalogText, query, line, topK }) {
     },
     body: JSON.stringify({
       model,
-      max_tokens: 400,
-      temperature: 0,
+      max_tokens: 2048,
       system: [
         { type: "text", text: systemPrompt },
         { type: "text", text: "=== 取扱説明書 全節一覧 ===\n" + catalogText, cache_control: { type: "ephemeral" } },
@@ -174,7 +173,7 @@ export default {
     }
 
     // エッジキャッシュ確認
-    const cacheKeyHash = await sha256Hex(`v1:${model}:${line}:${topK}:${query}`);
+    const cacheKeyHash = await sha256Hex(`v2:${model}:${line}:${topK}:${query}`);
     const cacheReq = new Request(`https://claude-search-cache.internal/${cacheKeyHash}`, { method: "GET" });
     const cache = caches.default;
     const cached = await cache.match(cacheReq);
@@ -214,7 +213,12 @@ export default {
     let parsed;
     try {
       const respJson = await upstream.json();
-      const textBlock = (respJson.content || []).find(b => b.type === "text")?.text || "";
+      const blocks = Array.isArray(respJson.content) ? respJson.content : [];
+      const textBlock = blocks.filter(b => b.type === "text").map(b => b.text || "").join("\n");
+      if (!textBlock.trim()) {
+        const types = blocks.map(b => b.type).join(",");
+        throw new Error(`No text block (stop=${respJson.stop_reason}, blocks=${types})`);
+      }
       parsed = parseClaudeJson(textBlock);
     } catch (e) {
       return jsonResp({ error: `Failed to parse Claude response: ${e.message || e}` }, 502, cors);
