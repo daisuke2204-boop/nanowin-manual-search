@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>検索ログ管理 — TP様用情報検索</title>
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --ink: #1d2330; --sub: #5b6475; --line: #dde1e8;
+  --accent: #0b6bcb; --accent-soft: #e6f0fb;
+  --ok: #0f8a6a; --ok-soft: #e3f5ef;
+  --warn: #b3261e; --warn-soft: #fdecea;
+  --pdf: #7a4ed1; --pdf-soft: #efe9fb;
+  --shadow: 0 1px 2px rgba(20,30,50,.06), 0 2px 8px rgba(20,30,50,.05);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171d; --panel: #1c2028; --ink: #e6e9ef; --sub: #9aa3b2; --line: #2e3440;
+    --accent: #5aa6f0; --accent-soft: #1d2d42;
+    --ok: #4fc9a6; --ok-soft: #16302a;
+    --warn: #f28b82; --warn-soft: #3a1f1f;
+    --pdf: #b69af0; --pdf-soft: #2a2340;
+    --shadow: none;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font-family: "Meiryo UI", "Yu Gothic UI", system-ui, sans-serif; font-size: 14px; line-height: 1.55; }
+header { background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+.wrap { max-width: 1360px; margin: 0 auto; padding: 0 16px; }
+.top { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 12px 0; }
+.top h1 { font-size: 17px; margin: 0; }
+.top .tag { font-size: 11px; color: var(--sub); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; }
+.top .spacer { flex: 1; }
+.btn { font: inherit; font-size: 13px; border-radius: 6px; padding: 5px 12px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--panel); color: var(--ink); text-decoration: none; }
+.btn:hover { border-color: var(--accent); color: var(--accent); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary:hover { opacity: .9; color: #fff; }
+
+.login-box { max-width: 420px; margin: 80px auto; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 12px; padding: 24px; box-shadow: var(--shadow); }
+.login-box h2 { margin: 0 0 8px; font-size: 17px; }
+.login-box p { margin: 0 0 14px; color: var(--sub); font-size: 13px; }
+.login-box input { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid var(--line);
+  border-radius: 8px; background: var(--bg); color: var(--ink); margin-bottom: 10px; }
+.login-box .err { color: var(--warn); font-size: 13px; min-height: 20px; margin-bottom: 8px; }
+
+.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 14px 0 10px; }
+.filters select, .filters input { font: inherit; font-size: 13px; padding: 5px 10px; border: 1px solid var(--line);
+  border-radius: 6px; background: var(--panel); color: var(--ink); }
+.filters input { min-width: 220px; }
+
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; box-shadow: var(--shadow); }
+.kpi .label { font-size: 12px; color: var(--sub); }
+.kpi .val { font-size: 26px; font-weight: bold; margin: 2px 0; }
+.kpi .sub { font-size: 12px; color: var(--sub); }
+
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; box-shadow: var(--shadow); margin-bottom: 14px; }
+.card h2 { font-size: 15px; margin: 0 0 8px; display: flex; align-items: baseline; justify-content: space-between; }
+.card h2 small { font-weight: normal; font-size: 12px; color: var(--sub); }
+
+.bars { display: flex; align-items: flex-end; gap: 4px; height: 90px; padding-top: 8px; overflow-x: auto; }
+.bar-col { flex: 1; min-width: 22px; display: flex; flex-direction: column; align-items: center; gap: 2px; height: 100%; justify-content: flex-end; }
+.bar-wrap { width: 100%; max-width: 26px; background: var(--accent-soft); border-radius: 4px 4px 0 0; position: relative; display: flex; align-items: flex-end; }
+.bar-click { width: 100%; background: var(--ok); border-radius: 3px 3px 0 0; }
+.bar-day { font-size: 10px; color: var(--sub); white-space: nowrap; }
+.bar-cnt { font-size: 10px; color: var(--ink); }
+
+.tbl { width: 100%; overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+th { color: var(--sub); font-weight: normal; white-space: nowrap; background: var(--bg); position: sticky; top: 0; }
+.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.badge { display: inline-block; font-size: 11px; border-radius: 4px; padding: 0 6px; font-weight: bold; white-space: nowrap; }
+.badge.manual { background: var(--accent-soft); color: var(--accent); }
+.badge.compat { background: var(--ok-soft); color: var(--ok); }
+.badge.pdf { background: var(--pdf-soft); color: var(--pdf); }
+.badge.open { background: var(--ok-soft); color: var(--ok); }
+.badge.zero { background: var(--warn-soft); color: var(--warn); }
+.badge.muted { background: var(--bg); color: var(--sub); border: 1px solid var(--line); font-weight: normal; }
+.list-mini { margin: 0; padding: 0; list-style: none; font-size: 12px; }
+.list-mini li { margin-bottom: 3px; }
+.dim { color: var(--sub); font-size: 12px; }
+.empty { text-align: center; color: var(--sub); padding: 24px 0; }
+.status { font-size: 13px; color: var(--sub); margin-bottom: 8px; }
+.status.err { color: var(--warn); }
+
+@media (max-width: 1024px) {
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid3 { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap top">
+    <h1>検索ログ管理</h1>
+    <span class="tag">TP様用情報検索</span>
+    <span class="spacer"></span>
+    <a class="btn" href="./">検索画面へ戻る</a>
+    <button type="button" class="btn" id="csvBtn" hidden>CSVダウンロード</button>
+    <button type="button" class="btn" id="logoutBtn" hidden>ログアウト</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="login-box" id="loginView">
+    <h2>管理者ログイン</h2>
+    <p>Cloudflare Workers に設定した管理パスワード（<code>ADMIN_TOKEN</code>）を入力してください。パスワードはこのタブ内（sessionStorage）にのみ保持されます。</p>
+    <form id="loginForm">
+      <input id="pwInput" type="password" placeholder="管理パスワードを入力" autocomplete="current-password" autofocus>
+      <div class="err" id="loginErr"></div>
+      <button type="submit" class="btn primary" style="width:100%" id="loginBtn">ログを表示</button>
+    </form>
+  </section>
+
+  <section id="dashView" hidden>
+    <div class="filters">
+      <select id="fDays">
+        <option value="7">直近 7日</option>
+        <option value="30" selected>直近 30日</option>
+        <option value="90">直近 90日</option>
+        <option value="0">全期間</option>
+      </select>
+      <select id="fTab">
+        <option value="">すべてのタブ</option>
+        <option value="manual">取説検索のみ</option>
+        <option value="compat">対応表のみ</option>
+      </select>
+      <input id="fQuery" type="search" placeholder="検索語で絞り込み…">
+      <button type="button" class="btn primary" id="reloadBtn">更新</button>
+      <span class="status" id="statusMsg"></span>
+    </div>
+
+    <div class="kpis" id="kpis"></div>
+
+    <div class="card">
+      <h2>日別の検索数・確認あり検索数 <small>水色: 総検索数 ／ 緑: 結果をクリック確認した検索数（JST）</small></h2>
+      <div class="bars" id="dailyBars"></div>
+    </div>
+
+    <div class="grid3">
+      <div class="card">
+        <h2>よく検索される語 <small>TOP 25</small></h2>
+        <div class="tbl" id="topQueries"></div>
+      </div>
+      <div class="card">
+        <h2>よく確認された節・資料 <small>TOP 25</small></h2>
+        <div class="tbl" id="topClicked"></div>
+      </div>
+      <div class="card">
+        <h2>0件 / 未確認の検索語 <small>改善ヒント</small></h2>
+        <div class="tbl" id="unanswered"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>検索と確認の履歴 <small id="recentMeta"></small></h2>
+      <div class="tbl" id="recentTbl"></div>
+    </div>
+  </section>
+</main>
+
+<script type="module">
+import { ADMIN_LOGS_URL, ADMIN_EXPORT_URL } from "./assets/config.js";
+
+const TOKEN_KEY = "nanowin-admin-token";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+function getToken() { try { return sessionStorage.getItem(TOKEN_KEY) || ""; } catch { return ""; } }
+function setToken(v) { try { v ? sessionStorage.setItem(TOKEN_KEY, v) : sessionStorage.removeItem(TOKEN_KEY); } catch {} }
+
+function fmtJst(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const j = new Date(d.getTime() + 9 * 60 * 60 * 1000);
+  return j.toISOString().replace("T", " ").slice(5, 16);
+}
+
+function buildParams() {
+  const p = new URLSearchParams({
+    days: $("fDays").value,
+    tab: $("fTab").value,
+    q: $("fQuery").value.trim(),
+    limit: "200",
+  });
+  return p.toString();
+}
+
+function showDash(show) {
+  $("loginView").hidden = show;
+  $("dashView").hidden = !show;
+  $("csvBtn").hidden = !show;
+  $("logoutBtn").hidden = !show;
+}
+
+async function fetchLogs(token) {
+  const r = await fetch(`${ADMIN_LOGS_URL}?${buildParams()}`, {
+    headers: { "X-Admin-Token": token },
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const err = new Error(data.error || `HTTP ${r.status}`);
+    err.status = r.status;
+    throw err;
+  }
+  return data;
+}
+
+function render(data) {
+  const s = data.summary || {};
+  $("kpis").innerHTML = `
+    <div class="kpi"><div class="label">総検索数</div><div class="val">${s.total_searches ?? 0}</div>
+      <div class="sub">取説 ${s.manual_searches ?? 0} ／ 対応表 ${s.compat_searches ?? 0}</div></div>
+    <div class="kpi"><div class="label">確認率（CTR）</div><div class="val">${s.ctr_pct ?? 0}%</div>
+      <div class="sub">結果を開いた検索 ${s.searches_with_clicks ?? 0}件</div></div>
+    <div class="kpi"><div class="label">詳細・原本クリック数</div><div class="val">${s.total_clicks ?? 0}</div>
+      <div class="sub">うち PDF原本を開いた回数 ${s.pdf_clicks ?? 0}</div></div>
+    <div class="kpi"><div class="label">ヒット 0件の検索</div><div class="val">${s.zero_result_searches ?? 0}</div>
+      <div class="sub">改善優先チェック対象</div></div>
+  `;
+
+  // 日別バー
+  const daily = data.daily || [];
+  if (!daily.length) {
+    $("dailyBars").innerHTML = `<div class="empty" style="width:100%">期間内のデータがありません</div>`;
+  } else {
+    const maxV = Math.max(1, ...daily.map(d => d.searches));
+    $("dailyBars").innerHTML = daily.map(d => {
+      const h = Math.max(4, Math.round((d.searches / maxV) * 60));
+      const ch = d.searches ? Math.round((d.clicked_searches / d.searches) * h) : 0;
+      return `<div class="bar-col" title="${esc(d.day)}: 検索 ${d.searches}件 / 確認あり ${d.clicked_searches}件">
+        <span class="bar-cnt">${d.searches}</span>
+        <div class="bar-wrap" style="height:${h}px"><div class="bar-click" style="height:${ch}px"></div></div>
+        <span class="bar-day">${esc(d.day.slice(5))}</span>
+      </div>`;
+    }).join("");
+  }
+
+  // よく検索される語
+  $("topQueries").innerHTML = data.top_queries?.length ? `<table>
+    <tr><th>検索語</th><th>タブ</th><th class="num">回数</th><th class="num">確認</th></tr>
+    ${data.top_queries.map(r => `<tr>
+      <td>${esc(r.query)}</td>
+      <td><span class="badge ${r.tab}">${r.tab === "compat" ? "対応表" : "取説"}</span></td>
+      <td class="num">${r.count}</td>
+      <td class="num">${r.clicked_searches}/${r.count}</td>
+    </tr>`).join("")}
+  </table>` : `<div class="empty">データなし</div>`;
+
+  // よく確認された節・資料
+  $("topClicked").innerHTML = data.top_clicked?.length ? `<table>
+    <tr><th>確認された項目</th><th class="num">回数</th><th class="num">PDF</th><th class="num">平均位</th></tr>
+    ${data.top_clicked.map(r => `<tr>
+      <td>${esc(r.item_label || r.item_id)}</td>
+      <td class="num">${r.clicks}</td>
+      <td class="num">${r.pdf_clicks}</td>
+      <td class="num">${r.avg_rank ?? "-"}</td>
+    </tr>`).join("")}
+  </table>` : `<div class="empty">データなし</div>`;
+
+  // 0件 / 未確認
+  $("unanswered").innerHTML = data.unanswered_queries?.length ? `<table>
+    <tr><th>検索語</th><th>タブ</th><th class="num">未確認</th><th class="num">0件</th></tr>
+    ${data.unanswered_queries.map(r => `<tr>
+      <td>${esc(r.query)}</td>
+      <td><span class="badge ${r.tab}">${r.tab === "compat" ? "対応表" : "取説"}</span></td>
+      <td class="num">${r.count}</td>
+      <td class="num">${r.zero_count ? `<span class="badge zero">${r.zero_count}</span>` : "0"}</td>
+    </tr>`).join("")}
+  </table>` : `<div class="empty">該当なし</div>`;
+
+  // タイムライン
+  const recent = data.recent || [];
+  $("recentMeta").textContent = `最新 ${recent.length}件を表示`;
+  $("recentTbl").innerHTML = recent.length ? `<table>
+    <tr><th>日時(JST)</th><th>タブ / 方式</th><th>検索語</th><th>返した回答（上位）</th><th>検索した人が確認したもの</th></tr>
+    ${recent.map(r => {
+      const tops = (r.top_results || []).slice(0, 3);
+      const topHtml = r.result_count === 0
+        ? `<span class="badge zero">0件</span>`
+        : `<div class="dim">計 ${r.result_count}件${r.elapsed_ms ? ` / ${r.elapsed_ms}ms` : ""}${r.cache_hit ? ` / ${esc(r.cache_hit)}` : ""}</div>
+           <ul class="list-mini">${tops.map((t, i) => `<li>${i + 1}. ${esc(t.label || t.id)}${t.page ? ` <span class="dim">(p.${esc(t.page)})</span>` : ""}</li>`).join("")}</ul>`;
+      const clicks = r.clicks || [];
+      const clickHtml = clicks.length
+        ? `<ul class="list-mini">${clicks.map(c => {
+            const isPdf = c.action === "open_pdf" || c.action === "open_compat_pdf";
+            return `<li>${c.rank ? `<b>${c.rank}位</b> ` : ""}<span class="badge ${isPdf ? "pdf" : "open"}">${isPdf ? "PDF原本" : "詳細確認"}</span> ${esc(c.item_label || c.item_id)}</li>`;
+          }).join("")}</ul>`
+        : `<span class="badge muted">未確認</span>`;
+      return `<tr>
+        <td style="white-space:nowrap">${esc(fmtJst(r.created_at))}</td>
+        <td style="white-space:nowrap"><span class="badge ${r.tab}">${r.tab === "compat" ? "対応表" : "取説"}</span>
+          <div class="dim">${esc(r.mode)}${r.line ? " / " + esc(r.line) : ""}</div></td>
+        <td><b>${esc(r.query)}</b></td>
+        <td>${topHtml}</td>
+        <td>${clickHtml}</td>
+      </tr>`;
+    }).join("")}
+  </table>` : `<div class="empty">まだ検索ログがありません。検索画面で検索や閲覧を行うとここに記録されます。</div>`;
+}
+
+async function load() {
+  const token = getToken();
+  if (!token) { showDash(false); return; }
+  $("statusMsg").textContent = "読み込み中…";
+  $("statusMsg").className = "status";
+  try {
+    const data = await fetchLogs(token);
+    showDash(true);
+    render(data);
+    $("statusMsg").textContent = `更新済み (${new Date().toLocaleTimeString("ja-JP")})`;
+  } catch (e) {
+    if (e.status === 401) {
+      setToken("");
+      showDash(false);
+      $("loginErr").textContent = e.message;
+    } else {
+      $("statusMsg").textContent = "エラー: " + (e.message || e);
+      $("statusMsg").className = "status err";
+    }
+  }
+}
+
+$("loginForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const pw = $("pwInput").value.trim();
+  if (!pw) { $("loginErr").textContent = "パスワードを入力してください"; return; }
+  $("loginErr").textContent = "";
+  $("loginBtn").disabled = true;
+  try {
+    const data = await fetchLogs(pw);
+    setToken(pw);
+    $("pwInput").value = "";
+    showDash(true);
+    render(data);
+    $("statusMsg").textContent = `読み込み完了 (${new Date().toLocaleTimeString("ja-JP")})`;
+  } catch (err) {
+    $("loginErr").textContent = err.message || String(err);
+  } finally {
+    $("loginBtn").disabled = false;
+  }
+});
+
+$("reloadBtn").onclick = load;
+$("fDays").onchange = load;
+$("fTab").onchange = load;
+$("fQuery").addEventListener("keydown", e => { if (e.key === "Enter") load(); });
+$("logoutBtn").onclick = () => { setToken(""); showDash(false); $("pwInput").focus(); };
+
+$("csvBtn").onclick = async () => {
+  const token = getToken();
+  if (!token) return;
+  try {
+    const r = await fetch(`${ADMIN_EXPORT_URL}?${buildParams()}`, { headers: { "X-Admin-Token": token } });
+    if (!r.ok) { alert("CSVダウンロードに失敗しました (" + r.status + ")"); return; }
+    const blob = await r.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `nanowin_search_logs_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    alert("エラー: " + (e.message || e));
+  }
+};
+
+if (getToken()) load();
+</script>
+</body>
+</html>

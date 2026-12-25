@@ -239,6 +239,7 @@ export class StaticSearchEngine {
       ranking,
       aiTerms: Array.isArray(data.terms) ? data.terms : [],
       model: data.model || "",
+      cacheHit: resp.headers.get("X-Cache") || "",
     };
     if (this._claudeCache.size > 200) this._claudeCache.clear();
     this._claudeCache.set(cacheKey, result);
@@ -296,6 +297,7 @@ export class StaticSearchEngine {
     let ranking = [];
     let aiTerms = [];
     let model = "";
+    let cacheHit = "LOCAL";
 
     if (mode === "bm25_body") {
       ranking = this._bm25(q, false);
@@ -306,12 +308,14 @@ export class StaticSearchEngine {
       ranking = cr.ranking;
       aiTerms = cr.aiTerms;
       model = cr.model;
+      cacheHit = cr.cacheHit || "MISS";
     } else if (mode === "hybrid") {
       const cr = await this._claudeSearch(q, { line, topK });
       const bm = this._bm25(q, true);
       ranking = StaticSearchEngine._rrf([1.0, cr.ranking], [HYBRID_BM25_WEIGHT, bm]);
       aiTerms = cr.aiTerms;
       model = cr.model;
+      cacheHit = cr.cacheHit || "MISS";
     } else {
       throw new Error(`不明なモード: ${mode}`);
     }
@@ -343,7 +347,7 @@ export class StaticSearchEngine {
       });
       if (hits.length >= topK) break;
     }
-    return { query: q, mode, hits, expanded, terms, model };
+    return { query: q, mode, hits, expanded, terms, model, cacheHit };
   }
 
   getSection(sid) {

@@ -5,6 +5,7 @@
 !/.gitignore
 !/.nojekyll
 !/index.html
+!/admin.html
 
 # Allowlisted JS assets
 !/assets/

@@ -206,7 +206,7 @@ details ul { margin: 6px 0; padding-left: 20px; }
 <script type="module">
 import { StaticSearchEngine, SEARCH_MODES, COMPARE_MODES, DEFAULT_MODE } from "./assets/search_engine.js";
 import { CompatEngine } from "./assets/compat_engine.js";
-import { CLAUDE_SEARCH_URL } from "./assets/config.js";
+import { CLAUDE_SEARCH_URL, LOG_API_URL } from "./assets/config.js";
 
 const EXAMPLES = ["ペアリングできない", "書込みできませんと出る", "DTC消したい", "車検証のQRコードで車両登録",
   "エーミングの証明書", "パソコンを買い替えた", "保証期間", "特定DTC照会アプリとつながらない", "プリンタで印刷したい"];
@@ -215,10 +215,34 @@ const C_EXAMPLES = ["プリウス ZVW60 BSM エーミング", "N-BOX JF3 カメ�
   "CX-5 KF エーミング", "ベンツ Cクラス 205 カメラ", "エルフ 2020年 ステレオカメラ", "トヨタ レーダークルーズ 自己診断",
   "トヨタ 作業サポート タイヤ空気圧", "日産 自己診断", "マセラティ ギブリ 作業サポート", "フェラーリ F430 Scuderia"];
 
-const state = { line: "", view: "single", mode: DEFAULT_MODE, last: null, ready: false };
-const cstate = { last: null, rows: {} };
+const state = { line: "", view: "single", mode: DEFAULT_MODE, last: null, ready: false, searchId: "" };
+const cstate = { last: null, rows: {}, searchId: "" };
 let engine = null;
 let compat = null;
+
+// ---------- 匿名セッションID & 利用ログ送信（失敗しても画面操作を邪魔しない） ----------
+function newId() {
+  if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID();
+  return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+}
+const SESSION_ID = (() => {
+  try {
+    let id = sessionStorage.getItem("nanowin-session-id");
+    if (!id) { id = newId(); sessionStorage.setItem("nanowin-session-id", id); }
+    return id;
+  } catch { return newId(); }
+})();
+function sendLog(payload) {
+  if (!LOG_API_URL) return;
+  try {
+    fetch(LOG_API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ session_id: SESSION_ID, ...payload }),
+      keepalive: true,
+    }).catch(() => {});
+  } catch {}
+}
 
 const $ = (id) => document.getElementById(id);
 
@@ -324,15 +348,33 @@ async function run() {
   if (!state.ready) return;
   const q = $("q").value.trim();
   if (!q) return;
+  const searchId = newId();
+  state.searchId = searchId;
   $("meta").textContent = "検索中…";
   if (state.view === "compare") {
     const entries = await Promise.all(
       state.compareModes.map(async m => [m, await execOneMode(q, m, state.line, 5)])
     );
-    renderCompare(Object.fromEntries(entries));
+    const data = Object.fromEntries(entries);
+    renderCompare(data);
+    const primary = data.claude || data.hybrid || data[state.compareModes[0]];
+    if (primary && !primary.error) {
+      sendLog({
+        type: "search", id: searchId, tab: "manual", mode: "compare", line: state.line, query: q,
+        result_count: primary.hits.length, elapsed_ms: primary.elapsed_ms, cache_hit: primary.cacheHit || "",
+        top_results: primary.hits.slice(0, 5).map(h => ({ id: h.id, label: (h.section_no ? h.section_no + " " : "") + h.title, doc: h.doc, page: h.printed_page })),
+      });
+    }
   } else {
     const data = await execOneMode(q, state.mode, state.line, 10);
     renderSingle(data);
+    if (!data.error) {
+      sendLog({
+        type: "search", id: searchId, tab: "manual", mode: data.mode, line: state.line, query: q,
+        result_count: data.hits.length, elapsed_ms: data.elapsed_ms, cache_hit: data.cacheHit || "",
+        top_results: data.hits.slice(0, 5).map(h => ({ id: h.id, label: (h.section_no ? h.section_no + " " : "") + h.title, doc: h.doc, page: h.printed_page })),
+      });
+    }
   }
 }
 
@@ -346,7 +388,7 @@ function cardHtml(h, i, terms, compact) {
   const page = h.pdf_pages[0];
   const why = h.matched_question ? `<div class="why">近い想定質問: <q>${esc(h.matched_question)}</q></div>` : "";
   const snip = h.snippet.slice(0, compact ? 2 : 3).map(l => `<div>${highlight(l, terms)}</div>`).join("");
-  return `<article class="card" data-id="${esc(h.id)}">
+  return `<article class="card" data-id="${esc(h.id)}" data-rank="${i + 1}">
     <div class="body">
       <div class="badges"><span class="rank">${i + 1}</span><span class="badge ${esc(h.line)}">${esc(h.line)}</span>
         <span>${esc(h.doc)}</span><span>p.${h.printed_page}</span></div>
@@ -389,11 +431,19 @@ $("results").addEventListener("mouseover", e => {
   document.querySelectorAll(".card.same").forEach(x => x.classList.remove("same"));
   if (c) document.querySelectorAll(`.card[data-id="${CSS.escape(c.dataset.id)}"]`).forEach(x => x.classList.add("same"));
 });
-$("results").addEventListener("click", e => { const c = e.target.closest(".card"); if (c) openDetail(c.dataset.id); });
+$("results").addEventListener("click", e => {
+  const c = e.target.closest(".card");
+  if (c) openDetail(c.dataset.id, Number(c.dataset.rank) || null);
+});
 
-function openDetail(id) {
+function openDetail(id, rank = null) {
   const s = engine.getSection(id);
   if (!s) return;
+  const label = `${s.doc} p.${s.printed_page} ${s.section_no ? s.section_no + " " : ""}${s.title}`;
+  sendLog({
+    type: "click", search_id: state.searchId, tab: "manual", action: "open_section",
+    rank, item_id: s.id, item_label: label, query: (state.last && state.last.query) || $("q").value.trim(),
+  });
   const terms = (state.last && state.last.terms) || [];
   const pdfLink = `./pdf/manuals/${encodeURIComponent(s.pdf_file)}#page=${s.pdf_pages[0]}`;
   $("drawer").innerHTML = `
@@ -403,7 +453,7 @@ function openDetail(id) {
         ${s.path.length ? `<div class="crumb">${esc(s.path.join(" › "))}</div>` : ""}
       </div><button class="x" id="closeDrawer" aria-label="閉じる">×</button></div>
     <div class="content">
-      <div class="actions"><a class="btn" href="${pdfLink}" target="_blank" rel="noopener">PDF原本をこのページで開く</a></div>
+      <div class="actions"><a class="btn" id="openPdfLink" href="${pdfLink}" target="_blank" rel="noopener">PDF原本をこのページで開く</a></div>
       <div class="fulltext">${highlight(s.text, terms)}</div>
       ${s.questions && s.questions.length ? `<details><summary>索引用の想定質問（AI生成・${s.questions.length}件）</summary>
         <ul>${s.questions.map(q => `<li>${esc(q)}</li>`).join("")}</ul>
@@ -413,6 +463,12 @@ function openDetail(id) {
   $("drawer").classList.add("open"); $("drawerBg").classList.add("open"); $("drawer").setAttribute("aria-hidden", "false");
   $("drawer").scrollTop = 0;
   $("closeDrawer").onclick = closeDetail;
+  $("openPdfLink").onclick = () => {
+    sendLog({
+      type: "click", search_id: state.searchId, tab: "manual", action: "open_pdf",
+      rank, item_id: s.id, item_label: label, query: (state.last && state.last.query) || $("q").value.trim(),
+    });
+  };
 }
 
 function closeDetail() { $("drawer").classList.remove("open"); $("drawerBg").classList.remove("open"); $("drawer").setAttribute("aria-hidden", "true"); }
@@ -451,9 +507,21 @@ $("cform").addEventListener("submit", e => { e.preventDefault(); runCompat(); })
 function runCompat() {
   if (!compat) return;
   const q = $("cq").value.trim(); if (!q) return;
+  const t0 = performance.now();
   const r = compat.search(q);
+  const elapsed = Math.round(performance.now() - t0);
+  const searchId = newId();
+  cstate.searchId = searchId;
   cstate.last = r;
   renderCompatResult(r);
+  const total = (r.vehicle_total || 0) + (r.aiming_sys_total || 0) + (r.system_total || 0) + (r.years_rows ? r.years_rows.length : 0);
+  const topSummaries = (r.summary || []).slice(0, 3).map((s, idx) => ({
+    id: `sum-${idx + 1}`, label: `[${s.level}] ${s.text}`, doc: "", page: "",
+  }));
+  sendLog({
+    type: "search", id: searchId, tab: "compat", mode: "compat", line: "", query: q,
+    result_count: total, elapsed_ms: elapsed, cache_hit: "LOCAL", top_results: topSummaries,
+  });
 }
 
 const stCls = s => s === "○" ? "ok" : s === "×" ? "ng" : s ? "dev" : "";
@@ -531,21 +599,33 @@ $("cresults").addEventListener("click", e => {
 
 function openCompatSource(x) {
   if (!x) return;
+  const title = (x.kind === "system" ? [x.maker, x.func, x.group]
+        : x.kind === "years" ? [x.doc]
+        : [x.maker, x.vehicle || x.name || x.func, x.system || x.item || x.method]).filter(Boolean).join(" ／ ");
+  const label = `${x.doc} p.${x.page} ${title}`;
+  sendLog({
+    type: "click", search_id: cstate.searchId, tab: "compat", action: "open_compat_source",
+    rank: null, item_id: `${x.doc_key}:p${x.page}`, item_label: label, query: $("cq").value.trim(),
+  });
   $("drawer").innerHTML = `
     <div class="head"><div>
         <div class="badges"><span>${esc(x.doc)}</span><span>p.${x.page}</span></div>
-        <h2>${esc((x.kind === "system" ? [x.maker, x.func, x.group]
-              : x.kind === "years" ? [x.doc]
-              : [x.maker, x.vehicle || x.name || x.func, x.system || x.item || x.method]).filter(Boolean).join(" ／ "))}</h2>
+        <h2>${esc(title)}</h2>
       </div><button class="x" id="closeDrawer" aria-label="閉じる">×</button></div>
     <div class="content">
-      <div class="actions"><a class="btn" href="./pdf/compat/${encodeURIComponent(x.doc_key)}.pdf#page=${x.page}" target="_blank" rel="noopener">PDF原本をこのページで開く</a></div>
+      <div class="actions"><a class="btn" id="openCompatPdfLink" href="./pdf/compat/${encodeURIComponent(x.doc_key)}.pdf#page=${x.page}" target="_blank" rel="noopener">PDF原本をこのページで開く</a></div>
       <div class="note">対応表の原本ページです。表示した行の内容を、ここで確認してください。</div>
       <div class="pages"><img src="./data/compat_pages/${encodeURIComponent(x.doc_key)}_p${x.page}.jpg" alt="${esc(x.doc)} p.${x.page}"></div>
     </div>`;
   $("drawer").classList.add("open"); $("drawerBg").classList.add("open"); $("drawer").setAttribute("aria-hidden", "false");
   $("drawer").scrollTop = 0;
   $("closeDrawer").onclick = closeDetail;
+  $("openCompatPdfLink").onclick = () => {
+    sendLog({
+      type: "click", search_id: cstate.searchId, tab: "compat", action: "open_compat_pdf",
+      rank: null, item_id: `${x.doc_key}:p${x.page}`, item_label: label, query: $("cq").value.trim(),
+    });
+  };
 }
 
 init();

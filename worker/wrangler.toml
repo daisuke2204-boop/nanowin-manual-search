@@ -6,3 +6,8 @@ compatibility_date = "2026-01-01"
 ALLOWED_ORIGINS = "https://daisuke2204-boop.github.io"
 CLAUDE_MODEL = "claude-haiku-5-5"
 SECTIONS_URL = "https://daisuke2204-boop.github.io/nanowin-manual-search/data/sections.json"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "nanowin-search-logs"
+database_id = "466227c4-f8fd-4260-89c5-75adcb6cf49b"
